@@ -1,7 +1,10 @@
 ---
 - name: Security | Read authorization right
-  ansible.builtin.command:
-    argv: [/usr/bin/security, authorizationdb, read, "{{ macos_authorization_right }}"]
+  ansible.builtin.shell: |
+    set -o pipefail
+    /usr/bin/security authorizationdb read {{ macos_authorization_right | quote }} | /usr/bin/plutil -convert json -o - -
+  args:
+    executable: /bin/bash
   register: macos_authorization_current
   changed_when: false
   check_mode: false
@@ -14,9 +17,12 @@
       shared: false
       authenticate-user: true
       session-owner: false
-    macos_authorization_existing: "{{ macos_authorization_current.stdout | macos_from_plist }}"
-  ansible.builtin.command:
-    argv: [/usr/bin/security, authorizationdb, write, "{{ macos_authorization_right }}"]
-    stdin: "{{ macos_authorization_existing | combine(macos_authorization_policy) | macos_to_plist }}"
+    macos_authorization_existing: "{{ macos_authorization_current.stdout | from_json }}"
+  ansible.builtin.shell: |
+    set -o pipefail
+    /usr/bin/plutil -convert xml1 -o - - | /usr/bin/security authorizationdb write {{ macos_authorization_right | quote }}
+  args:
+    executable: /bin/bash
+    stdin: "{{ macos_authorization_existing | combine(macos_authorization_policy) | to_json }}"
   when: macos_authorization_existing | combine(macos_authorization_policy) != macos_authorization_existing
   changed_when: true

@@ -98,7 +98,11 @@
   when: macos_authorizationdb_system_preferences_manage | bool
 
 - name: Security | Read screen saver authorization right
-  ansible.builtin.command: /usr/bin/security authorizationdb read system.login.screensaver
+  ansible.builtin.shell: |
+    set -o pipefail
+    /usr/bin/security authorizationdb read system.login.screensaver | /usr/bin/plutil -convert json -o - -
+  args:
+    executable: /bin/bash
   register: macos_screen_unlock_right
   changed_when: false
   check_mode: false
@@ -106,7 +110,7 @@
 - name: Security | Restrict screen unlock to the session owner
   ansible.builtin.command: /usr/bin/security authorizationdb write system.login.screensaver authenticate-session-owner
   when: >-
-    (macos_screen_unlock_right.stdout | macos_from_plist).get('rule', []) != ['authenticate-session-owner']
+    (macos_screen_unlock_right.stdout | from_json).get('rule', []) != ['authenticate-session-owner']
   changed_when: true
 
 - name: Security | Ensure sudoers drop-in directory exists

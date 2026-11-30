@@ -1,13 +1,26 @@
 ---
-- name: Render profiles for the selected release
+- name: Render property lists for the selected release
+  vars:
+    ansible_facts:
+      distribution_version: "{{ macos_render_version }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -c
+      - "import json, plistlib, sys; json.dump(plistlib.loads(sys.stdin.buffer.read()), sys.stdout)"
+    stdin: "{{ lookup('template', playbook_dir ~ '/../../roles/macos_hardening/templates/' ~ item) }}"
+  loop: [macos_hardening.mobileconfig.j2, pwpolicy.plist.j2]
+  register: macos_rendered_plists
+  changed_when: false
+
+- name: Read rendered profiles
   vars:
     ansible_facts:
       distribution_version: "{{ macos_render_version }}"
   ansible.builtin.set_fact:
-    macos_rendered_profile: >-
-      {{ lookup('template', playbook_dir ~ '/../../roles/macos_hardening/templates/macos_hardening.mobileconfig.j2') | macos_from_plist }}
+    macos_rendered_profile: "{{ macos_rendered_plists.results[0].stdout | from_json }}"
     macos_rendered_ddm: "{{ lookup('template', playbook_dir ~ '/../../roles/macos_hardening/templates/softwareupdate.json.j2') | from_json }}"
-    macos_rendered_password: "{{ lookup('template', playbook_dir ~ '/../../roles/macos_hardening/templates/pwpolicy.plist.j2') | macos_from_plist }}"
+    macos_rendered_password: "{{ macos_rendered_plists.results[1].stdout | from_json }}"
 
 - name: Verify payload availability, case and property list types
   vars:

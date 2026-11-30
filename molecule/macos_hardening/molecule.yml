@@ -9,8 +9,6 @@ platforms:
   - name: instance
 provisioner:
   name: ansible
-  env:
-    ANSIBLE_FILTER_PLUGINS: ${MOLECULE_PROJECT_DIRECTORY}/roles/macos_hardening/filter_plugins
   options:
     diff: true
   config_options:

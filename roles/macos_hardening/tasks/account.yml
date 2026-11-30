@@ -99,6 +99,24 @@
   check_mode: false
   failed_when: false
 
+- name: Account | Read account password policy as JSON
+  ansible.builtin.command:
+    cmd: /usr/bin/plutil -convert json -o - -
+    stdin: >-
+      {{ macos_current_account_pwpolicy.stdout[macos_current_account_pwpolicy.stdout.find('<?xml'):]
+         if '<?xml' in macos_current_account_pwpolicy.stdout else '{}' }}
+  register: macos_current_account_pwpolicy_json
+  changed_when: false
+  check_mode: false
+
+- name: Account | Read desired account password policy as JSON
+  ansible.builtin.command:
+    cmd: /usr/bin/plutil -convert json -o - -
+    stdin: "{{ lookup('ansible.builtin.template', 'pwpolicy.plist.j2') }}"
+  register: macos_desired_account_pwpolicy_json
+  changed_when: false
+  check_mode: false
+
 - name: Account | Enforce account password security policy via pwpolicy
   ansible.builtin.command:
     argv:
@@ -106,9 +124,8 @@
       - -setaccountpolicies
       - /private/var/tmp/macos_hardening_pwpolicy.plist
   when: >-
-    ((macos_current_account_pwpolicy.stdout | regex_replace('(?s)^.*?(?=<\?xml)', '') | macos_from_plist)
-     if '<?xml' in macos_current_account_pwpolicy.stdout else {})
-    != (lookup('ansible.builtin.template', 'pwpolicy.plist.j2') | macos_from_plist)
+    (macos_current_account_pwpolicy_json.stdout | from_json)
+    != (macos_desired_account_pwpolicy_json.stdout | from_json)
   changed_when: true
 
 - name: Account | Remove staged account password security policy

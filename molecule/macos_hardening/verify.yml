@@ -7,20 +7,6 @@
     - ../../roles/macos_hardening/defaults/main.yml
     - ../../roles/macos_hardening/vars/main.yml
   tasks:
-    - name: Verify property list conversion
-      ansible.builtin.command:
-        argv:
-          - "{{ ansible_playbook_python }}"
-          - -m
-          - unittest
-          - discover
-          - -s
-          - molecule/macos_hardening
-          - -p
-          - test_plist.py
-        chdir: "{{ playbook_dir }}/../.."
-      changed_when: false
-
     - name: Verify both supported release families
       ansible.builtin.include_tasks: verify_tasks/profile.yml
       loop: ['26.2', '27.2']
