@@ -20,6 +20,7 @@
     </dict>
   </array>
 
+{% if macos_password_max_age_days | int > 0 %}
   <key>policyCategoryPasswordChange</key>
   <array>
     <dict>
@@ -35,6 +36,7 @@
     </dict>
   </array>
 
+{% endif %}
   <key>policyCategoryPasswordContent</key>
   <array>
     <dict>

@@ -118,13 +118,24 @@
   check_mode: false
 
 - name: Account | Enforce account password security policy via pwpolicy
+  vars:
+    # macOS adds localized descriptions to legacy password predicates.
+    macos_current_account_pwpolicy_normalized: >-
+      {%- set ns = namespace(policies={}) -%}
+      {%- for category, policies in (macos_current_account_pwpolicy_json.stdout | from_json).items() -%}
+      {%- set ns.policies = ns.policies | combine({category: policies
+          | map('dict2items')
+          | map('rejectattr', 'key', 'equalto', 'policyContentDescription')
+          | map('items2dict') | list}) -%}
+      {%- endfor -%}
+      {{ ns.policies }}
   ansible.builtin.command:
     argv:
       - /usr/bin/pwpolicy
       - -setaccountpolicies
       - /private/var/tmp/macos_hardening_pwpolicy.plist
   when: >-
-    (macos_current_account_pwpolicy_json.stdout | from_json)
+    macos_current_account_pwpolicy_normalized
     != (macos_desired_account_pwpolicy_json.stdout | from_json)
   changed_when: true
 

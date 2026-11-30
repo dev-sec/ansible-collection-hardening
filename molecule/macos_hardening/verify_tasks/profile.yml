@@ -31,6 +31,9 @@
   ansible.builtin.assert:
     that:
       - macos_rendered_profile.PayloadScope == 'System'
+      - >-
+        (macos_rendered_password.policyCategoryPasswordChange is defined)
+        == (macos_password_max_age_days | int > 0)
       - macos_payloads | map(attribute='PayloadUUID') | unique | length == macos_payloads | length
       - macos_payloads | map(attribute='PayloadIdentifier') | unique | length == macos_payloads | length
       - (macos_payloads | selectattr('PayloadType', 'equalto', 'com.apple.SoftwareUpdate') | list | length == 1) == (macos_render_version is version('27', '<'))

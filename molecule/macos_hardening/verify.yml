@@ -27,3 +27,4 @@
         macos_safari_history_age_days: 90
         macos_screensaver_ask_for_password: false
         macos_password_require_symbol: 0
+        macos_password_max_age_days: 0
