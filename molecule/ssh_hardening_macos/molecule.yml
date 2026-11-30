@@ -1,6 +1,12 @@
 ---
 driver:
   name: default
+  options:
+    managed: false
+    ansible_connection_options:
+      ansible_connection: local
+platforms:
+  - name: instance
 provisioner:
   name: ansible
   options:
@@ -16,5 +22,7 @@ verifier:
 scenario:
   test_sequence:
     - syntax
+    - check
     - converge
+    - idempotence
     - verify

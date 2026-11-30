@@ -5,8 +5,7 @@
   tasks:
     - name: Include ssh_hardening role
       ansible.builtin.include_role:
-        name: ssh_hardening
+        name: devsec.hardening.ssh_hardening
   vars:
-    sftp_enabled: false
     ssh_server_ports:
       - "22"

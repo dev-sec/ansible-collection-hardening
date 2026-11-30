@@ -45,3 +45,38 @@
     - name: Validate sshd configuration syntax
       ansible.builtin.command: /usr/sbin/sshd -t -f /etc/ssh/sshd_config
       changed_when: false
+
+    - name: Read effective sshd configuration
+      ansible.builtin.command: /usr/sbin/sshd -T -f /etc/ssh/sshd_config
+      register: sshd_effective_config
+      changed_when: false
+      check_mode: false
+
+    - name: Assert SSH authentication and forwarding policy
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in (sshd_effective_config.stdout | lower)"
+          - "'passwordauthentication no' in (sshd_effective_config.stdout | lower)"
+          - "'authenticationmethods publickey' in (sshd_effective_config.stdout | lower)"
+          - "'allowtcpforwarding no' in (sshd_effective_config.stdout | lower)"
+
+    - name: Validate SSH client configuration
+      ansible.builtin.command: /usr/bin/ssh -G -F /etc/ssh/ssh_config localhost
+      changed_when: false
+      check_mode: false
+
+    - name: Read persistent sshd state
+      ansible.builtin.command: /bin/launchctl print-disabled system
+      register: sshd_launchd_overrides
+      changed_when: false
+      check_mode: false
+
+    - name: Assert sshd is enabled
+      ansible.builtin.assert:
+        that:
+          - sshd_launchd_overrides.stdout is search('"com\.openssh\.sshd"\s*=>\s*(false|enabled)')
+
+    - name: Verify launchd has loaded sshd
+      ansible.builtin.command: /bin/launchctl print system/com.openssh.sshd
+      changed_when: false
+      check_mode: false
