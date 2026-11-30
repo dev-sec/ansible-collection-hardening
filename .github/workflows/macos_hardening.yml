@@ -29,7 +29,13 @@ concurrency:
 jobs:
   build:
     name: Test macOS Hardening Role on macOS Runner
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-26
+          - xcode-27
     env:
       PY_COLORS: 1
       ANSIBLE_FORCE_COLOR: 1
