@@ -47,3 +47,24 @@
     key: SecureKeyboardEntry
     type: bool
     value: "{{ macos_terminal_secure_keyboard_entry_enabled | bool }}"
+
+- name: Safari | Configure WebKitPreferences.storageBlockingPolicy
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.Safari
+    key: WebKitPreferences.storageBlockingPolicy
+    type: int
+    value: "{{ macos_safari_webkit_storage_blocking_policy }}"
+
+- name: Safari | Configure WebKitStorageBlockingPolicy
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.Safari
+    key: WebKitStorageBlockingPolicy
+    type: int
+    value: "{{ macos_safari_webkit_storage_blocking_policy }}"
+
+- name: Safari | Configure HistoryAgeInDaysLimit
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.Safari
+    key: HistoryAgeInDaysLimit
+    type: int
+    value: "{{ macos_safari_history_age_days }}"

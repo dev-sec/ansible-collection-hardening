@@ -5,6 +5,36 @@
   tags:
     - always
 
+- name: Require a supported macOS release
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'Darwin'
+      - ansible_facts.distribution_version is version('26', '>=')
+    fail_msg: This role requires macOS 26 Tahoe or newer.
+  tags: always
+
+- name: Discover local interactive accounts
+  ansible.builtin.command: /usr/bin/dscl . -list /Users UniqueID
+  register: macos_user_records
+  changed_when: false
+  check_mode: false
+  tags: always
+
+- name: Initialize local interactive account list
+  ansible.builtin.set_fact:
+    macos_interactive_users: []
+  tags: always
+
+- name: Select local interactive accounts
+  ansible.builtin.set_fact:
+    macos_interactive_users: "{{ macos_interactive_users + [item.split()[0]] }}"
+  loop: "{{ macos_user_records.stdout_lines }}"
+  when:
+    - item.split()[1] | int >= 500
+    - item.split()[1] | int < 65534
+    - item.split()[0] not in ['Guest', 'Shared']
+  tags: always
+
 - name: Import tasks for software updates
   ansible.builtin.import_tasks: update.yml
   tags: macos_update
@@ -49,3 +79,10 @@
   ansible.builtin.import_tasks: profile.yml
   tags: macos_profile
   when: macos_profile_enabled | bool
+
+- name: Configure preferences for each local interactive account
+  ansible.builtin.include_tasks: user.yml
+  loop: "{{ macos_interactive_users }}"
+  loop_control:
+    loop_var: macos_username
+  tags: [macos_sharing, macos_system, macos_security, macos_safari]

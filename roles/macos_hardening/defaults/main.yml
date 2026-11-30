@@ -55,6 +55,7 @@ macos_apache_enabled: false
 macos_nfs_enabled: false
 
 # System, Power & Screensaver settings
+macos_time_machine_auto_backup_enabled: true
 macos_display_sleep_minutes: 10
 macos_sleep_minutes: 15
 macos_power_nap_enabled: false
@@ -72,10 +73,10 @@ macos_loginwindow_message: ""
 macos_location_services_enabled: true
 macos_location_system_services_icon_enabled: true
 macos_submit_diag_info_enabled: false
+macos_assistive_voice_improvement_enabled: false
 macos_assistant_enabled: false
 macos_siri_data_sharing_opt_in_status: 2
 macos_apple_personalized_advertising_enabled: false
-macos_apple_intelligence_cloud_sync_enabled: false
 macos_gatekeeper_assessment_enabled: true
 macos_gatekeeper_allow_identified_developers: true
 macos_authorizationdb_system_preferences_manage: true
@@ -88,16 +89,20 @@ macos_game_center_enabled: false
 macos_external_intelligence_integrations_enabled: false
 macos_external_intelligence_integrations_signin_enabled: false
 macos_writing_tools_enabled: false
+macos_safari_summary_enabled: false
 macos_mail_summary_enabled: false
+macos_mail_smart_replies_enabled: false
 macos_notes_transcription_enabled: false
 macos_notes_transcription_summary_enabled: false
 macos_filevault_disable_allowed: false
+macos_ui_configuration_profile_installation_allowed: false
 macos_universal_control_enabled: false
 
 # Account policy settings
 macos_guest_account_enabled: false
 macos_guest_file_sharing_enabled: false
 macos_automatic_login_disabled: true
+macos_admin_mcx_bypass_enabled: false
 macos_password_lockout_seconds: 900
 macos_password_max_failed_attempts: 5
 macos_password_min_length: 15
@@ -113,10 +118,14 @@ macos_audit_flags: "aa,ad,lo,-all"
 macos_audit_expire_after: "30d"
 macos_install_log_ttl: 365
 
-# Safari & Terminal settings
+# Finder, Safari & Terminal settings
+macos_finder_show_all_extensions_enabled: true
 macos_safari_auto_open_safe_downloads_enabled: false
+macos_safari_history_age_days: 365
+macos_safari_hide_ip_setting: 33422564
 macos_safari_warn_about_fraudulent_websites_enabled: true
 macos_safari_block_storage_policy: 2
+macos_safari_webkit_storage_blocking_policy: 1
 macos_safari_private_click_measurement_enabled: true
 macos_safari_show_full_url_enabled: true
 macos_safari_show_status_bar_enabled: true
@@ -125,6 +134,7 @@ macos_terminal_secure_keyboard_entry_enabled: true
 # Configuration profile deployment settings
 macos_profile_install: false
 macos_profile_path: /tmp/macos_hardening.mobileconfig
+macos_profile_ddm_path: "{{ macos_profile_path }}.softwareupdate.json"
 macos_profile_identifier: com.devsec.macos_hardening
 macos_profile_display_name: DevSec macOS Hardening
 macos_profile_description: DevSec macOS hardening configuration profile

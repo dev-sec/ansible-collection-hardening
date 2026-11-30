@@ -1,21 +1,30 @@
 ---
 - name: Sharing | Configure Screen Sharing launchd listener state
-  community.general.launchd:
-    name: com.apple.screensharing
-    state: "{{ 'started' if macos_screen_sharing_enabled | bool else 'stopped' }}"
-    enabled: "{{ macos_screen_sharing_enabled | bool }}"
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags: always
+  vars:
+    macos_service_name: com.apple.screensharing
+    macos_service_plist: /System/Library/LaunchDaemons/com.apple.screensharing.plist
+    macos_service_enabled: "{{ macos_screen_sharing_enabled | bool }}"
   when: macos_screen_sharing_manage | bool
 
 - name: Sharing | Configure File Sharing launchd service state
-  community.general.launchd:
-    name: com.apple.smbd
-    state: "{{ 'started' if macos_file_sharing_enabled | bool else 'stopped' }}"
-    enabled: "{{ macos_file_sharing_enabled | bool }}"
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags: always
+  vars:
+    macos_service_name: com.apple.smbd
+    macos_service_plist: /System/Library/LaunchDaemons/com.apple.smbd.plist
+    macos_service_enabled: "{{ macos_file_sharing_enabled | bool }}"
 
 - name: Sharing | Read Printer Sharing state via cupsctl
   ansible.builtin.command: /usr/sbin/cupsctl
   register: macos_cups_status
   changed_when: false
+  check_mode: false
 
 - name: Sharing | Configure Printer Sharing via cupsctl
   ansible.builtin.command:
@@ -26,10 +35,14 @@
   changed_when: true
 
 - name: Sharing | Configure Remote Login SSH service state
-  community.general.launchd:
-    name: com.openssh.sshd
-    state: "{{ 'started' if macos_remote_login_enabled | bool else 'stopped' }}"
-    enabled: "{{ macos_remote_login_enabled | bool }}"
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags: always
+  vars:
+    macos_service_name: com.openssh.sshd
+    macos_service_plist: /System/Library/LaunchDaemons/ssh.plist
+    macos_service_enabled: "{{ macos_remote_login_enabled | bool }}"
   when: macos_remote_login_manage | bool
 
 - name: Sharing | Check if ARD kickstart tool exists
@@ -80,6 +93,7 @@
   register: macos_apple_events_status
   when: macos_remote_apple_events_manage | bool
   changed_when: false
+  check_mode: false
   failed_when: false
 
 - name: Sharing | Configure Remote Apple Events
@@ -110,6 +124,21 @@
     type: bool
     value: "{{ macos_content_caching_enabled | bool }}"
 
+- name: Sharing | Read native Content Caching state
+  ansible.builtin.command: /usr/bin/AssetCacheManagerUtil -j isActivated
+  register: macos_content_cache_status
+  changed_when: false
+  check_mode: false
+  failed_when: macos_content_cache_status.rc not in [0, 1]
+
+- name: Sharing | Configure native Content Caching
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/AssetCacheManagerUtil
+      - "{{ 'activate' if macos_content_caching_enabled | bool else 'deactivate' }}"
+  when: (macos_content_cache_status.stdout | from_json).result != (macos_content_caching_enabled | bool)
+  changed_when: true
+
 - name: Sharing | Configure Media Sharing
   community.general.osx_defaults:
     domain: /Library/Preferences/com.apple.applicationaccess
@@ -117,9 +146,9 @@
     type: bool
     value: "{{ macos_media_sharing_enabled | bool }}"
 
-- name: Sharing | Configure Bluetooth file sharing
+- name: Sharing | Configure Media Sharing modification
   community.general.osx_defaults:
-    domain: /Library/Preferences/com.apple.Bluetooth
-    key: PrefKeyServicesEnabled
+    domain: /Library/Preferences/com.apple.applicationaccess
+    key: allowMediaSharingModification
     type: bool
-    value: "{{ macos_bluetooth_sharing_enabled | bool }}"
+    value: "{{ macos_media_sharing_modification_allowed | bool }}"

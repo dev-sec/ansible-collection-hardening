@@ -4,6 +4,7 @@
     src: macos_hardening.mobileconfig.j2
     dest: "{{ macos_profile_path }}"
     mode: "0600"
+    validate: /usr/bin/plutil -lint %s
   register: macos_profile_render
   when: macos_profile_enabled | bool
 
@@ -37,7 +38,7 @@
         macos_profile_enabled | bool and
         not ansible_check_mode and
         not (macos_rendered_profile_payload_content.stdout | default('') is
-        regex('<array\s*/>|<array>\s*</array>'))
+        search('<array\s*/>|<array>\s*</array>'))
       }}
 
 - name: Read installed configuration profiles before optional local installation
@@ -71,7 +72,7 @@
       - -F
       - "{{ macos_profile_path }}"
   register: macos_legacy_profile_install
-  changed_when: true
+  changed_when: macos_legacy_profile_install.rc == 0 and 'no longer supports' not in macos_legacy_profile_install.stdout
   failed_when: macos_legacy_profile_install.rc != 0 and 'no longer supports' not in macos_legacy_profile_install.stdout
   become: true
   when:
@@ -80,7 +81,34 @@
     - macos_profile_install | bool
     - not macos_profile_deployed_before | bool or macos_profile_render.changed | bool
 
-- name: Read installed configuration profiles after optional local installation
+- name: Report local profile installation requiring administrator approval
+  ansible.builtin.debug:
+    msg: >-
+      The profiles command rejected unattended installation. Install {{ macos_profile_path }} with administrator
+      approval in System Settings > General > Device Management, or deliver the profile through MDM.
+  when: "'no longer supports' in (macos_legacy_profile_install.stdout | default(''))"
+
+- name: Validate Golden Gate software update security policy
+  ansible.builtin.assert:
+    that: macos_software_update_install_critical_updates_enabled | bool == macos_software_update_install_system_data_enabled | bool
+    fail_msg: >-
+      DDM combines security responses and system files in InstallSecurityUpdate. Set their role variables to the same
+      value when generating the Golden Gate software update declaration.
+  when:
+    - macos_profile_softwareupdate_manage | bool
+    - ansible_facts.distribution_version is version('27', '>=')
+
+- name: Render Golden Gate software update declaration
+  ansible.builtin.template:
+    src: softwareupdate.json.j2
+    dest: "{{ macos_profile_ddm_path }}"
+    mode: "0600"
+    validate: /usr/bin/python3 -m json.tool %s
+  when:
+    - macos_profile_softwareupdate_manage | bool
+    - ansible_facts.distribution_version is version('27', '>=')
+
+- name: Read installed configuration profiles
   ansible.builtin.command:
     argv:
       - /usr/bin/profiles
@@ -107,7 +135,8 @@
   ansible.builtin.debug:
     msg: >-
       The configuration profile has selected payloads but is not installed.
-      Deliver macos_profile_path through MDM, or open the rendered .mobileconfig file in System Settings > Profiles.
+      Install {{ macos_profile_path }} through MDM or with administrator approval in
+      System Settings > General > Device Management.
   when:
     - macos_profile_has_payloads | bool
     - not macos_profile_deployed | bool
@@ -117,8 +146,9 @@
   ansible.builtin.assert:
     that:
       - macos_profile_deployed | bool
-    msg: >-
+    fail_msg: >-
       The rendered profile `{{ macos_profile_path }}` contains selected payloads but is not installed.
+      Golden Gate software update policy also requires external delivery and activation of `{{ macos_profile_ddm_path }}`.
       You can deliver it through an MDM or copy it to an administrator's home directory with the following commands:
       `sudo cp {{ macos_profile_path }} "$HOME/{{ macos_profile_path | basename }}"`
       `sudo chown "$(id -un):staff" "$HOME/{{ macos_profile_path | basename }}"`

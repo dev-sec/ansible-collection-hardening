@@ -1,0 +1,20 @@
+{% set declaration = {
+  'Type': 'com.apple.configuration.softwareupdate.settings',
+  'Identifier': macos_profile_identifier ~ '.softwareupdate',
+  'Payload': {
+    'AutomaticActions': {
+      'Download': 'AlwaysOn' if macos_software_update_download_enabled | bool else 'AlwaysOff',
+      'InstallOSUpdates': 'AlwaysOn' if macos_software_update_install_macos_updates_enabled | bool else 'AlwaysOff',
+      'InstallSecurityUpdate': 'AlwaysOn' if macos_software_update_install_critical_updates_enabled | bool else 'AlwaysOff'
+    }
+  }
+} %}
+{% if macos_software_update_defer_enabled | bool %}
+{% set _ = declaration.Payload.update({'Deferrals': {
+  'MajorPeriodInDays': macos_software_update_defer_days | int,
+  'MinorPeriodInDays': macos_software_update_defer_days | int,
+  'SystemPeriodInDays': macos_software_update_defer_days | int
+}}) %}
+{% endif %}
+{% set _ = declaration.update({'ServerToken': declaration.Payload | to_json(sort_keys=True) | hash('sha256')}) %}
+{{ declaration | to_nice_json }}

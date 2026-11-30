@@ -1,3 +1,4 @@
+---
 argument_specs:
   main:
     short_description: DevSec macOS hardening role argument specification
@@ -32,6 +33,10 @@ argument_specs:
         required: false
         default: true
         description: Enable or disable management of macOS system, power, and lock screen settings.
+      macos_time_machine_auto_backup_enabled:
+        type: bool
+        default: true
+        description: Enable automatic backups for configured Time Machine destinations.
       macos_security_enabled:
         type: bool
         required: false
@@ -52,6 +57,10 @@ argument_specs:
         required: false
         default: true
         description: Enable or disable management of Safari and Terminal security settings.
+      macos_finder_show_all_extensions_enabled:
+        type: bool
+        default: true
+        description: Show all filename extensions for each local interactive user.
       macos_profile_enabled:
         type: bool
         required: false
@@ -284,14 +293,14 @@ argument_specs:
       macos_loginwindow_message:
         type: str
         required: false
-        default: ''
+        default: ""
         description: Banner text banner displayed on the macOS login window.
 
       macos_location_services_enabled:
         type: bool
         required: false
         default: true
-        description: Desired state for Location Services in locationd preferences and profile.
+        description: Desired state for Location Services in the locationd account current-host preferences.
       macos_location_system_services_icon_enabled:
         type: bool
         required: false
@@ -302,6 +311,10 @@ argument_specs:
         required: false
         default: false
         description: Desired state for automatic diagnostic data submission in SubmitDiagInfo and profile.
+      macos_assistive_voice_improvement_enabled:
+        type: bool
+        default: false
+        description: Share assistive voice recordings for Siri improvement.
       macos_assistant_enabled:
         type: bool
         required: false
@@ -317,16 +330,11 @@ argument_specs:
         required: false
         default: false
         description: Desired state for Apple Personalized Advertising in AdLib, applicationaccess, and profile.
-      macos_apple_intelligence_cloud_sync_enabled:
-        type: bool
-        required: false
-        default: false
-        description: Desired state for Apple Intelligence cloud synchronization in intelligence preferences.
       macos_gatekeeper_assessment_enabled:
         type: bool
         required: false
         default: true
-        description: Desired state for Gatekeeper assessment in spctl and systempolicy profile payload.
+        description: Desired state for Gatekeeper assessment through spctl --global-enable/--global-disable and the System Policy profile.
       macos_gatekeeper_allow_identified_developers:
         type: bool
         required: false
@@ -336,7 +344,7 @@ argument_specs:
         type: bool
         required: false
         default: true
-        description: Whether to require administrator credentials for modifying system.preferences in authorizationdb.
+        description: Require administrator authentication for all eight system.preferences authorization rights.
       macos_chmod_home_folders:
         type: bool
         required: false
@@ -355,7 +363,7 @@ argument_specs:
       macos_policy_banner_content:
         type: str
         required: false
-        default: ''
+        default: ""
         description: Content for the security policy notice banner written to /Library/Security/PolicyBanner.txt.
       macos_cloud_desktop_and_documents_enabled:
         type: bool
@@ -382,11 +390,19 @@ argument_specs:
         required: false
         default: false
         description: Allow Apple Writing Tools features in applicationaccess profile payload.
+      macos_safari_summary_enabled:
+        type: bool
+        default: false
+        description: Allow Safari Reader summarization.
       macos_mail_summary_enabled:
         type: bool
         required: false
         default: false
         description: Allow Mail message summarization in applicationaccess profile payload.
+      macos_mail_smart_replies_enabled:
+        type: bool
+        default: false
+        description: Allow Mail smart replies.
       macos_notes_transcription_enabled:
         type: bool
         required: false
@@ -402,6 +418,10 @@ argument_specs:
         required: false
         default: false
         description: Whether disabling FileVault full disk encryption is permitted in MCX profile payload.
+      macos_ui_configuration_profile_installation_allowed:
+        type: bool
+        default: false
+        description: Allow users to install configuration profiles interactively.
       macos_universal_control_enabled:
         type: bool
         required: false
@@ -423,6 +443,14 @@ argument_specs:
         required: false
         default: true
         description: Remediation switch to ensure automatic login is disabled by removing autoLoginUser.
+      macos_admin_mcx_bypass_enabled:
+        type: bool
+        default: false
+        description: Allow local administrators to bypass managed preferences.
+      macos_password_lockout_seconds:
+        type: int
+        default: 900
+        description: Seconds before password lockout automatically clears.
       macos_password_max_failed_attempts:
         type: int
         required: false
@@ -478,13 +506,21 @@ argument_specs:
         type: int
         required: false
         default: 365
-        description: Retention lifetime in days for /var/log/install.log in newsyslog.conf.
+        description: Retention lifetime in days for /var/log/install.log in /etc/asl/com.apple.install.
 
       macos_safari_auto_open_safe_downloads_enabled:
         type: bool
         required: false
         default: false
         description: Allow Safari to automatically open files marked as safe downloads.
+      macos_safari_history_age_days:
+        type: int
+        default: 365
+        description: Safari history retention in days.
+      macos_safari_hide_ip_setting:
+        type: int
+        default: 33422564
+        description: Safari Hide IP Address bitmask.
       macos_safari_warn_about_fraudulent_websites_enabled:
         type: bool
         required: false
@@ -495,6 +531,10 @@ argument_specs:
         required: false
         default: 2
         description: Safari cross-site tracking prevention storage blocking policy (2 = block third-party cookies).
+      macos_safari_webkit_storage_blocking_policy:
+        type: int
+        default: 1
+        description: WebKit storage blocking policy; 1 prevents third-party tracking.
       macos_safari_private_click_measurement_enabled:
         type: bool
         required: false
@@ -520,12 +560,16 @@ argument_specs:
         type: bool
         required: false
         default: false
-        description: Install generated configuration profile locally on the target host.
+        description: Attempt local profile installation. macOS 26 and 27 reject unattended installs; administrator-approved installation remains available.
       macos_profile_path:
         type: str
         required: false
         default: /tmp/macos_hardening.mobileconfig
         description: Destination filesystem path for rendering the configuration profile mobileconfig file.
+      macos_profile_ddm_path:
+        type: str
+        default: "{{ macos_profile_path }}.softwareupdate.json"
+        description: Output path for the software update DDM declaration; deliver through external MDM.
       macos_profile_identifier:
         type: str
         required: false
@@ -555,7 +599,7 @@ argument_specs:
         type: bool
         required: false
         default: false
-        description: Fail the role execution if configuration profile payloads remain uninstalled.
+        description: Require the generated configuration profile identifier to appear in the installed profile list; DDM delivery remains external.
 
       macos_profile_softwareupdate_manage:
         type: bool

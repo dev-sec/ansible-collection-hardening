@@ -3,6 +3,7 @@
   ansible.builtin.command: /bin/launchctl print-disabled system
   register: macos_auditd_disabled_status
   changed_when: false
+  check_mode: false
   failed_when: false
 
 - name: Audit | Enable auditd launchd service
@@ -20,6 +21,59 @@
     owner: root
     group: wheel
     mode: "0755"
+
+- name: Audit | Initialize audit control from the operating system example
+  ansible.builtin.copy:
+    src: /etc/security/audit_control.example
+    dest: /etc/security/audit_control
+    remote_src: true
+    force: false
+    owner: root
+    group: wheel
+    mode: "0440"
+
+- name: Audit | Inspect the initialized audit control file
+  ansible.builtin.stat:
+    path: /etc/security/audit_control
+  register: macos_audit_control_file
+
+- name: Audit | Read existing audit configuration
+  ansible.builtin.slurp:
+    src: /etc/security/audit_control
+  register: macos_audit_control_existing
+  when: macos_audit_control_file.stat.exists
+
+- name: Audit | Read operating system audit defaults
+  ansible.builtin.slurp:
+    src: /etc/security/audit_control.example
+  register: macos_audit_control_defaults
+
+- name: Audit | Restore missing audit initialization fields
+  ansible.builtin.lineinfile:
+    path: /etc/security/audit_control
+    line: "{{ item }}"
+    create: true
+    owner: root
+    group: wheel
+    mode: "0440"
+  loop: >-
+    {{ (macos_audit_control_defaults.content | b64decode).splitlines()
+       | select('match', '^(minfree|naflags|policy|filesz):') | list }}
+  when: >-
+    (macos_audit_control_existing.content | default('') | b64decode)
+    is not search('(?m)^' ~ item.split(':', 1)[0] ~ ':')
+  notify: reload_auditd
+
+- name: Audit | Configure audit destination
+  ansible.builtin.lineinfile:
+    path: /etc/security/audit_control
+    regexp: "^dir:"
+    line: dir:/var/audit
+    create: true
+    owner: root
+    group: wheel
+    mode: "0440"
+  notify: reload_auditd
 
 - name: Audit | Configure audit control flags
   ansible.builtin.lineinfile:
@@ -51,6 +105,7 @@
       - system/com.apple.auditd
   register: macos_auditd_runtime_status
   changed_when: false
+  check_mode: false
   failed_when: false
 
 - name: Audit | Bootstrap auditd launchd service
@@ -70,6 +125,7 @@
       - -c
   register: macos_audit_kernel_status
   changed_when: false
+  check_mode: false
   failed_when: false
 
 - name: Audit | Initialize auditing
@@ -77,18 +133,26 @@
     argv:
       - /usr/sbin/audit
       - -i
-  when: macos_audit_kernel_status.rc != 0
+  when: "'AUC_AUDITING' not in macos_audit_kernel_status.stdout"
   changed_when: true
 
-- name: Audit | Configure install.log retention in newsyslog
+- name: Audit | Configure install.log lifetime
+  ansible.builtin.replace:
+    path: /etc/asl/com.apple.install
+    regexp: "\\b(?:all_max|ttl)=[^\\s]+"
+    replace: "ttl={{ macos_install_log_ttl }}"
+
+- name: Audit | Remove the size-only install.log rotation restriction
+  ansible.builtin.replace:
+    path: /etc/asl/com.apple.install
+    regexp: "\\s+size_only\\b"
+    replace: ""
+
+- name: Audit | Remove the former newsyslog install.log rule
   ansible.builtin.lineinfile:
     path: /etc/newsyslog.conf
-    regexp: '^/var/log/install\.log'
-    line: "/var/log/install.log                       640  {{ macos_install_log_ttl }}   *    @T00  J"
-    create: true
-    owner: root
-    group: wheel
-    mode: "0644"
+    regexp: "^/var/log/install\\.log\\s"
+    state: absent
 
 - name: Audit | Restrict permissions on audit directory
   ansible.builtin.file:
@@ -97,3 +161,21 @@
     owner: root
     group: wheel
     mode: "0700"
+
+- name: Audit | Find audit record files
+  ansible.builtin.find:
+    paths: /var/audit
+    file_type: file
+    excludes: current
+  register: macos_audit_records
+
+- name: Audit | Restrict audit record permissions
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: root
+    group: wheel
+    mode: "0440"
+  loop: "{{ macos_audit_records.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.uid != 0 or item.gid != 0 or item.mode != '0440'

@@ -3,47 +3,50 @@
   ansible.builtin.command: /usr/bin/pmset -g custom
   register: macos_pmset_custom
   changed_when: false
+  check_mode: false
 
-- name: System | Configure display sleep timeout
+- name: System | Configure power profiles
   ansible.builtin.command:
-    argv:
-      - /usr/bin/pmset
-      - -a
-      - displaysleep
-      - "{{ macos_display_sleep_minutes | string }}"
-  when: "macos_pmset_custom.stdout is not search('(?m)^\\s*displaysleep\\s+' ~ macos_display_sleep_minutes ~ '(\\s|$)')"
-  changed_when: true
-
-- name: System | Configure system sleep timeout
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/pmset
-      - -a
-      - sleep
-      - "{{ macos_sleep_minutes | string }}"
-  when: "macos_pmset_custom.stdout is not search('(?m)^\\s*sleep\\s+' ~ macos_sleep_minutes ~ '(\\s|$)')"
-  changed_when: true
-
-- name: System | Configure Power Nap on Intel Macs
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/pmset
-      - -a
-      - powernap
-      - "{{ 1 if macos_power_nap_enabled | bool else 0 }}"
+    argv: [/usr/bin/pmset, -a, "{{ item.key }}", "{{ item.value | string }}"]
+  loop:
+    - {key: displaysleep, value: "{{ macos_display_sleep_minutes }}"}
+    - {key: sleep, value: "{{ macos_sleep_minutes }}"}
+    - {key: womp, value: "{{ macos_wake_on_network_access_enabled | bool | int }}"}
+    - {key: powernap, value: "{{ macos_power_nap_enabled | bool | int }}"}
+  loop_control:
+    label: "{{ item.key }}"
   when:
-    - ansible_facts['architecture'] == 'x86_64'
-    - "macos_pmset_custom.stdout is not search('(?m)^\\s*powernap\\s+' ~ (1 if macos_power_nap_enabled | bool else 0) ~ '(\\s|$)')"
+    - item.key != 'powernap' or ansible_facts.architecture == 'x86_64'
+    - >-
+      (macos_pmset_custom.stdout | regex_findall('(?m)^\s*' ~ item.key ~ '\s+([0-9]+)') | unique | list)
+      != [item.value | string]
   changed_when: true
 
-- name: System | Configure Wake for Network Access
+- name: System | Read Intel Tahoe hardware model
+  ansible.builtin.command: /usr/sbin/sysctl -n hw.model
+  register: macos_intel_model
+  changed_when: false
+  check_mode: false
+  when:
+    - ansible_facts.architecture == 'x86_64'
+    - ansible_facts.distribution_version is version('27', '<')
+
+- name: System | Configure Intel Tahoe laptop battery standby
   ansible.builtin.command:
-    argv:
-      - /usr/bin/pmset
-      - -a
-      - womp
-      - "{{ 1 if macos_wake_on_network_access_enabled | bool else 0 }}"
-  when: "macos_pmset_custom.stdout is not search('(?m)^\\s*womp\\s+' ~ (1 if macos_wake_on_network_access_enabled | bool else 0) ~ '(\\s|$)')"
+    argv: [/usr/bin/pmset, -b, "{{ item.key }}", "{{ item.value | string }}"]
+  loop:
+    - {key: standbydelaylow, value: 900}
+    - {key: standbydelayhigh, value: 900}
+    - {key: highstandbythreshold, value: 90}
+    - {key: hibernatemode, value: 25}
+    - {key: destroyfvkeyonstandby, value: 1}
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - "'MacBook' in (macos_intel_model.stdout | default(''))"
+    - >-
+      macos_pmset_custom.stdout.split('Battery Power:')[-1].split('AC Power:')[0]
+      is not search('(?m)^\s*' ~ item.key ~ '\s+' ~ item.value ~ '(\s|$)')
   changed_when: true
 
 - name: System | Configure screen saver idle timeout
@@ -76,8 +79,8 @@
 
 - name: System | Configure on-device dictation processing
   community.general.osx_defaults:
-    domain: /Library/Preferences/com.apple.speech.recognition.AppleSpeechRecognition.prefs
-    key: DictationOnDeviceOnly
+    domain: /Library/Preferences/com.apple.applicationaccess
+    key: forceOnDeviceOnlyDictation
     type: bool
     value: "{{ macos_force_on_device_only_dictation | bool }}"
 
@@ -102,3 +105,17 @@
     type: string
     value: "{{ macos_loginwindow_message }}"
     state: "{{ 'present' if (macos_loginwindow_message | length > 0) else 'absent' }}"
+
+- name: System | Configure Universal Control
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.universalcontrol
+    key: Disable
+    type: bool
+    value: "{{ not (macos_universal_control_enabled | bool) }}"
+
+- name: System | Enable automatic Time Machine backups when configured
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.TimeMachine
+    key: AutoBackup
+    type: bool
+    value: "{{ macos_time_machine_auto_backup_enabled | bool }}"

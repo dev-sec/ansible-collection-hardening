@@ -12,7 +12,7 @@
 
 This collection provides battle tested hardening for:
 
-- macOS 26 Tahoe
+- macOS 27 Golden Gate and macOS 26 Tahoe
 - Linux operating systems:
   - CentOS Stream 9
   - AlmaLinux 8/9/10
@@ -31,7 +31,7 @@ This collection provides battle tested hardening for:
 
 The hardening is intended to be compliant with the Inspec DevSec Baselines:
 
-- <https://github.com/dev-sec/mac-baseline>
+- <https://github.com/je4yfc/dev-sec-mac-baseline>
 - <https://github.com/dev-sec/linux-baseline>
 - <https://github.com/dev-sec/mysql-baseline>
 - <https://github.com/dev-sec/nginx-baseline>

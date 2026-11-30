@@ -1,0 +1,22 @@
+---
+- name: Security | Read authorization right
+  ansible.builtin.command:
+    argv: [/usr/bin/security, authorizationdb, read, "{{ macos_authorization_right }}"]
+  register: macos_authorization_current
+  changed_when: false
+  check_mode: false
+
+- name: Security | Require administrator authentication without sharing credentials
+  vars:
+    macos_authorization_policy:
+      class: user
+      group: admin
+      shared: false
+      authenticate-user: true
+      session-owner: false
+    macos_authorization_existing: "{{ macos_authorization_current.stdout | macos_from_plist }}"
+  ansible.builtin.command:
+    argv: [/usr/bin/security, authorizationdb, write, "{{ macos_authorization_right }}"]
+    stdin: "{{ macos_authorization_existing | combine(macos_authorization_policy) | macos_to_plist }}"
+  when: macos_authorization_existing | combine(macos_authorization_policy) != macos_authorization_existing
+  changed_when: true

@@ -41,17 +41,27 @@
     type: bool
     value: "{{ macos_software_update_install_critical_updates_enabled | bool }}"
 
-- name: Update | Configure software update deferment enforcement
+- name: Update | Configure App Store automatic updates
   community.general.osx_defaults:
-    domain: /Library/Preferences/com.apple.SoftwareUpdate
-    key: enforceSoftwareUpdateDelay
+    domain: /Library/Preferences/com.apple.commerce
+    key: AutoUpdate
     type: bool
-    value: "{{ macos_software_update_defer_enabled | bool }}"
+    value: "{{ macos_software_update_install_app_updates_enabled | bool }}"
 
-- name: Update | Configure software update deferment days
+- name: Update | Configure Tahoe software update deferral
   community.general.osx_defaults:
-    domain: /Library/Preferences/com.apple.SoftwareUpdate
-    key: forceDelayedAppSoftwareUpdates
-    type: int
-    value: "{{ macos_software_update_defer_days }}"
-  when: macos_software_update_defer_enabled | bool
+    domain: /Library/Preferences/com.apple.applicationaccess
+    key: "{{ item.key }}"
+    type: "{{ item.type }}"
+    value: "{{ item.value }}"
+  loop:
+    - { key: forceDelayedSoftwareUpdates, type: bool, value: "{{ macos_software_update_defer_enabled | bool }}" }
+    - { key: forceDelayedMajorSoftwareUpdates, type: bool, value: "{{ macos_software_update_defer_enabled | bool }}" }
+    - { key: forceDelayedAppSoftwareUpdates, type: bool, value: "{{ macos_software_update_defer_enabled | bool }}" }
+    - { key: enforcedSoftwareUpdateDelay, type: int, value: "{{ macos_software_update_defer_days }}" }
+    - { key: enforcedSoftwareUpdateMajorOSDeferredInstallDelay, type: int, value: "{{ macos_software_update_defer_days }}" }
+    - { key: enforcedSoftwareUpdateMinorOSDeferredInstallDelay, type: int, value: "{{ macos_software_update_defer_days }}" }
+    - { key: enforcedSoftwareUpdateNonOSDeferredInstallDelay, type: int, value: "{{ macos_software_update_defer_days }}" }
+  loop_control:
+    label: "{{ item.key }}"
+  when: ansible_facts.distribution_version is version('27', '<')

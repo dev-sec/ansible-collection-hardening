@@ -5,7 +5,7 @@
 {% macro bool_value(val) -%}{% if val | bool %}<true/>{% else %}<false/>{% endif %}{%- endmacro %}
   <key>PayloadContent</key>
   <array>
-{% if macos_profile_softwareupdate_manage | bool %}
+{% if macos_profile_softwareupdate_manage | bool and ansible_facts.distribution_version is version('27', '<') %}
     <dict>
       <key>PayloadType</key>
       <string>com.apple.SoftwareUpdate</string>
@@ -19,6 +19,8 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>Software Update</string>
+      <key>AutomaticCheckEnabled</key>
+      {{ bool_value(macos_software_update_check_enabled) }}
       <key>AutomaticDownload</key>
       {{ bool_value(macos_software_update_download_enabled) }}
       <key>AutomaticallyInstallMacOSUpdates</key>
@@ -29,6 +31,34 @@
       {{ bool_value(macos_software_update_install_system_data_enabled) }}
       <key>CriticalUpdateInstall</key>
       {{ bool_value(macos_software_update_install_critical_updates_enabled) }}
+    </dict>
+{% endif %}
+{% if macos_profile_softwareupdate_manage | bool and ansible_facts.distribution_version is version('27', '>=') %}
+    <dict>
+      <key>PayloadType</key>
+      <string>com.apple.ManagedClient.preferences</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>PayloadIdentifier</key>
+      <string>{{ (macos_profile_identifier ~ '.softwareupdate.apps') | e }}</string>
+      <key>PayloadUUID</key>
+      <string>{{ macos_profile_uuid_softwareupdate | e }}</string>
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.commerce</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>AutoUpdate</key>
+                {{ bool_value(macos_software_update_install_app_updates_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_firewall_manage | bool %}
@@ -79,7 +109,7 @@
       {{ bool_value(macos_media_sharing_modification_allowed) }}
       <key>allowExternalIntelligenceIntegrations</key>
       {{ bool_value(macos_external_intelligence_integrations_enabled) }}
-      <key>allowExternalIntelligenceIntegrationsSignin</key>
+      <key>allowExternalIntelligenceIntegrationsSignIn</key>
       {{ bool_value(macos_external_intelligence_integrations_signin_enabled) }}
       <key>allowWritingTools</key>
       {{ bool_value(macos_writing_tools_enabled) }}
@@ -95,6 +125,32 @@
       {{ bool_value(macos_game_center_enabled) }}
       <key>forceOnDeviceOnlyDictation</key>
       {{ bool_value(macos_force_on_device_only_dictation) }}
+      <key>allowDiagnosticSubmission</key>
+      {{ bool_value(macos_submit_diag_info_enabled) }}
+      <key>allowSafariSummary</key>
+      {{ bool_value(macos_safari_summary_enabled) }}
+      <key>allowMailSmartReplies</key>
+      {{ bool_value(macos_mail_smart_replies_enabled) }}
+      <key>allowUIConfigurationProfileInstallation</key>
+      {{ bool_value(macos_ui_configuration_profile_installation_allowed) }}
+      <key>allowUniversalControl</key>
+      {{ bool_value(macos_universal_control_enabled) }}
+{% if ansible_facts.distribution_version is version('27', '<') %}
+      <key>forceDelayedSoftwareUpdates</key>
+      {{ bool_value(macos_software_update_defer_enabled) }}
+      <key>forceDelayedMajorSoftwareUpdates</key>
+      {{ bool_value(macos_software_update_defer_enabled) }}
+      <key>forceDelayedAppSoftwareUpdates</key>
+      {{ bool_value(macos_software_update_defer_enabled) }}
+      <key>enforcedSoftwareUpdateDelay</key>
+      <integer>{{ macos_software_update_defer_days }}</integer>
+      <key>enforcedSoftwareUpdateMajorOSDeferredInstallDelay</key>
+      <integer>{{ macos_software_update_defer_days }}</integer>
+      <key>enforcedSoftwareUpdateMinorOSDeferredInstallDelay</key>
+      <integer>{{ macos_software_update_defer_days }}</integer>
+      <key>enforcedSoftwareUpdateNonOSDeferredInstallDelay</key>
+      <integer>{{ macos_software_update_defer_days }}</integer>
+{% endif %}
       <key>allowAssistant</key>
       {{ bool_value(macos_assistant_enabled) }}
     </dict>
@@ -102,7 +158,7 @@
 {% if macos_profile_mdns_manage | bool %}
     <dict>
       <key>PayloadType</key>
-      <string>com.apple.mDNSResponder</string>
+      <string>com.apple.ManagedClient.preferences</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>PayloadIdentifier</key>
@@ -113,14 +169,28 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>mDNSResponder</string>
-      <key>NoMulticastAdvertisements</key>
-      {{ bool_value(not macos_bonjour_multicast_advertisements_enabled) }}
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.mDNSResponder</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>NoMulticastAdvertisements</key>
+                {{ bool_value(not macos_bonjour_multicast_advertisements_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_locationmenu_manage | bool %}
     <dict>
       <key>PayloadType</key>
-      <string>com.apple.locationmenu</string>
+      <string>com.apple.ManagedClient.preferences</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>PayloadIdentifier</key>
@@ -131,16 +201,28 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>Location Menu</string>
-      <key>ShowSystemServices</key>
-      {{ bool_value(macos_location_system_services_icon_enabled) }}
-      <key>LocationServicesEnabled</key>
-      {{ bool_value(macos_location_services_enabled) }}
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.locationmenu</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>ShowSystemServices</key>
+                {{ bool_value(macos_location_system_services_icon_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_submitdiag_manage | bool %}
     <dict>
       <key>PayloadType</key>
-      <string>com.apple.SubmitDiagInfo</string>
+      <string>com.apple.ManagedClient.preferences</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>PayloadIdentifier</key>
@@ -151,18 +233,41 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>Submit Diagnostics</string>
-      <key>AutoSubmit</key>
-      {{ bool_value(macos_submit_diag_info_enabled) }}
-      <key>AutoSubmitThirdParty</key>
-      {{ bool_value(macos_submit_diag_info_enabled) }}
-      <key>ShareiCloudAnalytics</key>
-      {{ bool_value(macos_submit_diag_info_enabled) }}
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.SubmitDiagInfo</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>AutoSubmit</key>
+                {{ bool_value(macos_submit_diag_info_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+        <key>com.apple.Accessibility</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>AXSAudioDonationSiriImprovementEnabled</key>
+                {{ bool_value(macos_assistive_voice_improvement_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_assistant_support_manage | bool %}
     <dict>
       <key>PayloadType</key>
-      <string>com.apple.assistant.support</string>
+      <string>com.apple.ManagedClient.preferences</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>PayloadIdentifier</key>
@@ -173,10 +278,37 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>Assistant Support</string>
-      <key>Siri Data Sharing Opt-In Status</key>
-      <integer>{{ macos_siri_data_sharing_opt_in_status }}</integer>
-      <key>Search Queries Data Sharing Status</key>
-      <integer>{{ macos_search_queries_data_sharing_status }}</integer>
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.assistant.support</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>Siri Data Sharing Opt-In Status</key>
+                <integer>{{ macos_siri_data_sharing_opt_in_status }}</integer>
+                <key>Search Queries Data Sharing Status</key>
+                <integer>{{ macos_search_queries_data_sharing_status }}</integer>
+              </dict>
+            </dict>
+          </array>
+        </dict>
+        <key>com.apple.Siri</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>VoiceTriggerUserEnabled</key>
+                {{ bool_value(macos_assistant_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_systempolicy_manage | bool %}
@@ -215,18 +347,42 @@
       <string>MCX</string>
       <key>dontAllowFDEDisable</key>
       {{ bool_value(not macos_filevault_disable_allowed) }}
-      <key>disableGuestAccount</key>
+      <key>DisableGuestAccount</key>
       {{ bool_value(not macos_guest_account_enabled) }}
       <key>EnableGuestAccount</key>
       {{ bool_value(macos_guest_account_enabled) }}
-      <key>forceInternetSharingOff</key>
-      {{ bool_value(not macos_internet_sharing_enabled) }}
+    </dict>
+    <dict>
+      <key>PayloadType</key>
+      <string>com.apple.ManagedClient.preferences</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>PayloadIdentifier</key>
+      <string>{{ (macos_profile_identifier ~ '.mcx.preferences') | e }}</string>
+      <key>PayloadUUID</key>
+      <string>{{ macos_profile_uuid_mcx | to_uuid }}</string>
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.MCX</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>forceInternetSharingOff</key>
+                {{ bool_value(not (macos_internet_sharing_enabled | bool)) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_universalcontrol_manage | bool %}
     <dict>
       <key>PayloadType</key>
-      <string>com.apple.universalcontrol</string>
+      <string>com.apple.ManagedClient.preferences</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>PayloadIdentifier</key>
@@ -237,8 +393,22 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>Universal Control</string>
-      <key>DisableUniversalControl</key>
-      {{ bool_value(not macos_universal_control_enabled) }}
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.universalcontrol</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>Disable</key>
+                {{ bool_value(not macos_universal_control_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_loginwindow_manage | bool %}
@@ -257,6 +427,8 @@
       <string>Login Window</string>
       <key>SHOWFULLNAME</key>
       {{ bool_value(macos_loginwindow_show_fullname_enabled) }}
+      <key>AdminMayDisableMCX</key>
+      {{ bool_value(macos_admin_mcx_bypass_enabled) }}
       <key>RetriesUntilHint</key>
       <integer>{{ macos_loginwindow_retries_until_hint }}</integer>
 {% if macos_loginwindow_message is defined and macos_loginwindow_message | length > 0 %}
@@ -264,11 +436,37 @@
       <string>{{ macos_loginwindow_message | e }}</string>
 {% endif %}
     </dict>
+    <dict>
+      <key>PayloadType</key>
+      <string>com.apple.ManagedClient.preferences</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>PayloadIdentifier</key>
+      <string>{{ (macos_profile_identifier ~ '.loginwindow.preferences') | e }}</string>
+      <key>PayloadUUID</key>
+      <string>{{ macos_profile_uuid_loginwindow | to_uuid }}</string>
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.loginwindow</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>com.apple.login.mcx.DisableAutoLoginClient</key>
+                {{ bool_value(macos_automatic_login_disabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
+    </dict>
 {% endif %}
 {% if macos_profile_terminal_manage | bool %}
     <dict>
       <key>PayloadType</key>
-      <string>com.apple.Terminal</string>
+      <string>com.apple.ManagedClient.preferences</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>PayloadIdentifier</key>
@@ -279,14 +477,28 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>Terminal</string>
-      <key>SecureKeyboardEntry</key>
-      {{ bool_value(macos_terminal_secure_keyboard_entry_enabled) }}
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.Terminal</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>SecureKeyboardEntry</key>
+                {{ bool_value(macos_terminal_secure_keyboard_entry_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_safari_manage | bool %}
     <dict>
       <key>PayloadType</key>
-      <string>com.apple.Safari</string>
+      <string>com.apple.ManagedClient.preferences</string>
       <key>PayloadVersion</key>
       <integer>1</integer>
       <key>PayloadIdentifier</key>
@@ -297,18 +509,53 @@
       <true/>
       <key>PayloadDisplayName</key>
       <string>Safari</string>
-      <key>AutoOpenSafeDownloads</key>
-      {{ bool_value(macos_safari_auto_open_safe_downloads_enabled) }}
-      <key>WarnAboutFraudulentWebsites</key>
-      {{ bool_value(macos_safari_warn_about_fraudulent_websites_enabled) }}
-      <key>BlockStoragePolicy</key>
-      <integer>{{ macos_safari_block_storage_policy }}</integer>
-      <key>WebKitPreferences.privateClickMeasurementEnabled</key>
-      {{ bool_value(macos_safari_private_click_measurement_enabled) }}
-      <key>ShowFullURLInSmartSearchField</key>
-      {{ bool_value(macos_safari_show_full_url_enabled) }}
-      <key>ShowOverlayStatusBar</key>
-      {{ bool_value(macos_safari_show_status_bar_enabled) }}
+      <key>PayloadContent</key>
+      <dict>
+        <key>com.apple.Safari</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>AutoOpenSafeDownloads</key>
+                {{ bool_value(macos_safari_auto_open_safe_downloads_enabled) }}
+                <key>WBSPrivacyProxyAvailabilityTraffic</key>
+                <integer>{{ macos_safari_hide_ip_setting }}</integer>
+                <key>WarnAboutFraudulentWebsites</key>
+                {{ bool_value(macos_safari_warn_about_fraudulent_websites_enabled) }}
+                <key>BlockStoragePolicy</key>
+                <integer>{{ macos_safari_block_storage_policy }}</integer>
+                <key>WebKitPreferences.storageBlockingPolicy</key>
+                <integer>{{ macos_safari_webkit_storage_blocking_policy }}</integer>
+                <key>WebKitStorageBlockingPolicy</key>
+                <integer>{{ macos_safari_webkit_storage_blocking_policy }}</integer>
+                <key>WebKitPreferences.privateClickMeasurementEnabled</key>
+                {{ bool_value(macos_safari_private_click_measurement_enabled) }}
+                <key>ShowFullURLInSmartSearchField</key>
+                {{ bool_value(macos_safari_show_full_url_enabled) }}
+                <key>ShowOverlayStatusBar</key>
+                {{ bool_value(macos_safari_show_status_bar_enabled) }}
+                <key>HistoryAgeInDaysLimit</key>
+                <integer>{{ macos_safari_history_age_days }}</integer>
+              </dict>
+            </dict>
+          </array>
+        </dict>
+        <key>.GlobalPreferences</key>
+        <dict>
+          <key>Forced</key>
+          <array>
+            <dict>
+              <key>mcx_preference_settings</key>
+              <dict>
+                <key>AppleShowAllExtensions</key>
+                {{ bool_value(macos_finder_show_all_extensions_enabled) }}
+              </dict>
+            </dict>
+          </array>
+        </dict>
+      </dict>
     </dict>
 {% endif %}
 {% if macos_profile_screensaver_manage | bool %}
@@ -327,8 +574,10 @@
       <string>Screen Saver</string>
       <key>idleTime</key>
       <integer>{{ macos_screensaver_idle_time }}</integer>
+      <key>moduleName</key>
+      <string>Flurry</string>
       <key>askForPassword</key>
-      <integer>{% if macos_screensaver_ask_for_password | bool %}1{% else %}0{% endif %}</integer>
+      {{ bool_value(macos_screensaver_ask_for_password) }}
       <key>askForPasswordDelay</key>
       <integer>{{ macos_screensaver_ask_for_password_delay }}</integer>
     </dict>

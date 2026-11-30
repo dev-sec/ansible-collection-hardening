@@ -1,8 +1,16 @@
 ---
 driver:
   name: default
+  options:
+    managed: false
+    ansible_connection_options:
+      ansible_connection: local
+platforms:
+  - name: instance
 provisioner:
   name: ansible
+  env:
+    ANSIBLE_FILTER_PLUGINS: ${MOLECULE_PROJECT_DIRECTORY}/roles/macos_hardening/filter_plugins
   options:
     diff: true
   config_options:
@@ -16,4 +24,7 @@ verifier:
 scenario:
   test_sequence:
     - syntax
+    - check
     - converge
+    - idempotence
+    - verify

@@ -2,7 +2,7 @@
 
 ## Description
 
-This role provides numerous security-related configurations for macOS, providing all-round base protection. It is intended to be compliant with the [DevSec macOS Baseline](https://github.com/dev-sec/mac-baseline) and the CIS Apple macOS 26 Tahoe Benchmark.
+This role provides numerous security-related configurations for macOS, providing all-round base protection. It is intended to be compliant with the [DevSec macOS Baseline](https://github.com/je4yfc/dev-sec-mac-baseline) and CIS Apple macOS 27 Golden Gate Benchmark v1.0.0 and macOS 26 Tahoe Benchmark v2.0.0.
 
 It configures:
 
@@ -12,34 +12,36 @@ It configures:
 - Configures Application Firewall (`socketfilterfw`) and enables stealth mode
 - Disables unused sharing services (Remote Apple Events, Printer Sharing, File Sharing, Internet Sharing, Bluetooth Sharing)
 - Manages Remote Management (ARD) and Screen Sharing launchd listeners
-- Configures power management and power-loss recovery settings via `pmset`
+- Configures power management settings via `pmset`
 - Restricts System Settings modification to administrators via `authorizationdb`
-- Generates CIS-compliant Apple Configuration Profiles (`.mobileconfig`) for system policy enforcement
+- Generates Apple Configuration Profiles (`.mobileconfig`) for managed security settings
 
 ## Known Limitations
 
 ### Local Automation vs. MDM Delivery
 
-Due to Apple's System Integrity Protection (SIP), privacy controls (TCC), and profile management restrictions on modern macOS, certain settings cannot be modified unattended from a root SSH shell and require delivery via Mobile Device Management (MDM) - Don't blame us, blame Apple.
+Due to Apple's System Integrity Protection (SIP), privacy controls (TCC), and profile management restrictions on modern macOS, certain settings cannot be modified unattended from a root SSH shell and require delivery via Mobile Device Management (MDM).
 
-- **Configuration Profiles**: Headless installation via `/usr/bin/profiles -I -F` is deprecated by Apple on macOS 11+. Applying the generated `.mobileconfig` without interactive GUI approval in System Settings requires an MDM.
-- **Gatekeeper Policy**: Command-line Gatekeeper control (`spctl --enable`) is deprecated on macOS 15+. Gatekeeper policy is enforced through the configuration profile.
+- **Configuration Profiles**: macOS 26 and 27 reject unattended installation through `/usr/bin/profiles -I -F`. Devices without MDM enrollment can install the generated profile with administrator approval in System Settings > General > Device Management. Set `macos_ui_configuration_profile_installation_allowed: true` if continued interactive installation is required.
+- **Gatekeeper Policy**: Assessment is enabled natively with `spctl --global-enable`. Disabling it can require confirmation in System Settings. The configuration profile also contains the requested Gatekeeper policy.
 - **Privacy Preferences (PPPC / TCC)**: Full Disk Access and Screen Recording permissions (`TCC.db`) are SIP-protected and require MDM PPPC payloads (`com.apple.TCC.configuration-profile-policy`).
 - **System Extensions**: Network filters and endpoint security extensions require MDM approval payloads (`com.apple.system-extension-policy`).
+
+The Software Update payload is deprecated on Tahoe and removed on Golden Gate. On Golden Gate the role generates a software update declaration at `macos_profile_ddm_path`; delivery and activation require MDM. Native software update preferences remain available without MDM enrollment. DDM combines security responses and system files, so their role variables must agree when generating the declaration.
 
 ### Using configuration profiles with an MDM
 
 If your fleet is enrolled in an MDM (such as [MicroMDM](https://github.com/micromdm/micromdm), [NanoMDM](https://github.com/micromdm/nanomdm), [Fleet](https://github.com/fleetdm/fleet), or a commercial MDM), you can use this role to generate and validate the profile, then distribute it via your MDM:
 
 1. Leave `macos_profile_enabled: true` and `macos_profile_install: false` (default).
-2. Run the role to render the validated profile to `macos_profile_path` (default: `/var/root/macos_hardening.mobileconfig`).
-3. Upload the rendered `.mobileconfig` to your MDM as a Custom Configuration Profile and scope it to your devices.
+2. Run the role to render the validated profile to `macos_profile_path` (default: `/tmp/macos_hardening.mobileconfig`).
+3. Upload the rendered `.mobileconfig` to your MDM as a Custom Configuration Profile and scope it to your devices. On Golden Gate, also deliver and activate the generated software update declaration.
 4. Run this Ansible role to manage live daemon states, firewall rules, power management, and audit controls.
 
 ## Requirements
 
-- macOS 26 Tahoe (or macOS 15 Sequoia)
-- Ansible 2.14 or higher
+- macOS 27 Golden Gate or macOS 26 Tahoe
+- Ansible 2.16 or higher
 - `community.general` collection installed
 
 ## Usage
@@ -53,7 +55,6 @@ Add the role to your playbook:
   roles:
     - role: devsec.hardening.macos_hardening
       vars:
-        macos_cis_level: 2
         macos_loginwindow_message: "Authorized users only. Disconnect immediately if unauthorized."
         macos_policy_banner_content: "This computer system is private property. Authorized access only."
 ```
@@ -71,6 +72,11 @@ Add the role to your playbook:
   - Description: Enable or disable management of macOS account and password policies.
   - Type: bool
   - Required: no
+- `macos_admin_mcx_bypass_enabled`
+  - Default: `False`
+  - Description: Allow local administrators to bypass managed preferences.
+  - Type: bool
+  - Required: no
 - `macos_airdrop_enabled`
   - Default: `False`
   - Description: Desired state for AirDrop in applicationaccess and profile.
@@ -86,11 +92,6 @@ Add the role to your playbook:
   - Description: Desired state for built-in Apache HTTP server daemon.
   - Type: bool
   - Required: no
-- `macos_apple_intelligence_cloud_sync_enabled`
-  - Default: `False`
-  - Description: Desired state for Apple Intelligence cloud synchronization in intelligence preferences.
-  - Type: bool
-  - Required: no
 - `macos_apple_personalized_advertising_enabled`
   - Default: `False`
   - Description: Desired state for Apple Personalized Advertising in AdLib, applicationaccess, and profile.
@@ -99,6 +100,11 @@ Add the role to your playbook:
 - `macos_assistant_enabled`
   - Default: `False`
   - Description: Desired state for Siri voice assistant in assistant.support and profile.
+  - Type: bool
+  - Required: no
+- `macos_assistive_voice_improvement_enabled`
+  - Default: `False`
+  - Description: Share assistive voice recordings for Siri improvement.
   - Type: bool
   - Required: no
 - `macos_audit_enabled`
@@ -118,7 +124,7 @@ Add the role to your playbook:
   - Required: no
 - `macos_authorizationdb_system_preferences_manage`
   - Default: `True`
-  - Description: Whether to require administrator credentials for modifying system.preferences in authorizationdb.
+  - Description: Require administrator authentication for all eight system.preferences authorization rights.
   - Type: bool
   - Required: no
 - `macos_automatic_login_disabled`
@@ -168,7 +174,7 @@ Add the role to your playbook:
   - Required: no
 - `macos_fail_on_unremediated`
   - Default: `False`
-  - Description: Fail the role execution if configuration profile payloads remain uninstalled.
+  - Description: Require the generated configuration profile identifier to appear in the installed profile list; DDM delivery remains external.
   - Type: bool
   - Required: no
 - `macos_file_sharing_enabled`
@@ -179,6 +185,11 @@ Add the role to your playbook:
 - `macos_filevault_disable_allowed`
   - Default: `False`
   - Description: Whether disabling FileVault full disk encryption is permitted in MCX profile payload.
+  - Type: bool
+  - Required: no
+- `macos_finder_show_all_extensions_enabled`
+  - Default: `True`
+  - Description: Show all filename extensions for each local interactive user.
   - Type: bool
   - Required: no
 - `macos_firewall_enabled`
@@ -208,7 +219,7 @@ Add the role to your playbook:
   - Required: no
 - `macos_gatekeeper_assessment_enabled`
   - Default: `True`
-  - Description: Desired state for Gatekeeper assessment in spctl and systempolicy profile payload.
+  - Description: Desired state for Gatekeeper assessment through spctl --global-enable/--global-disable and the System Policy profile.
   - Type: bool
   - Required: no
 - `macos_guest_account_enabled`
@@ -228,7 +239,7 @@ Add the role to your playbook:
   - Required: no
 - `macos_install_log_ttl`
   - Default: `365`
-  - Description: Retention lifetime in days for /var/log/install.log in newsyslog.conf.
+  - Description: Retention lifetime in days for /var/log/install.log in /etc/asl/com.apple.install.
   - Type: int
   - Required: no
 - `macos_internet_sharing_enabled`
@@ -238,7 +249,7 @@ Add the role to your playbook:
   - Required: no
 - `macos_location_services_enabled`
   - Default: `True`
-  - Description: Desired state for Location Services in locationd preferences and profile.
+  - Description: Desired state for Location Services in the locationd account current-host preferences.
   - Type: bool
   - Required: no
 - `macos_location_system_services_icon_enabled`
@@ -259,6 +270,11 @@ Add the role to your playbook:
 - `macos_loginwindow_show_fullname_enabled`
   - Default: `True`
   - Description: Configure login window to display Name and Password fields rather than user list.
+  - Type: bool
+  - Required: no
+- `macos_mail_smart_replies_enabled`
+  - Default: `False`
+  - Description: Allow Mail smart replies.
   - Type: bool
   - Required: no
 - `macos_mail_summary_enabled`
@@ -314,6 +330,11 @@ Add the role to your playbook:
 - `macos_password_history_depth`
   - Default: `24`
   - Description: Number of previous passwords remembered to prevent reuse via pwpolicy.
+  - Type: int
+  - Required: no
+- `macos_password_lockout_seconds`
+  - Default: `900`
+  - Description: Seconds before password lockout automatically clears.
   - Type: int
   - Required: no
 - `macos_password_max_age_days`
@@ -376,6 +397,11 @@ Add the role to your playbook:
   - Description: Include Siri & Assistant Support configuration payload in the configuration profile.
   - Type: bool
   - Required: no
+- `macos_profile_ddm_path`
+  - Default: `{{ macos_profile_path }}.softwareupdate.json`
+  - Description: Output path for the software update DDM declaration; deliver through external MDM.
+  - Type: str
+  - Required: no
 - `macos_profile_description`
   - Default: `DevSec macOS hardening configuration profile`
   - Description: Description text rendered in the configuration profile payload.
@@ -403,7 +429,7 @@ Add the role to your playbook:
   - Required: no
 - `macos_profile_install`
   - Default: `False`
-  - Description: Install generated configuration profile locally on the target host.
+  - Description: Attempt local profile installation. macOS 26 and 27 reject unattended installs; administrator-approved installation remains available.
   - Type: bool
   - Required: no
 - `macos_profile_locationmenu_manage`
@@ -591,6 +617,16 @@ Add the role to your playbook:
   - Description: Enable or disable management of Safari and Terminal security settings.
   - Type: bool
   - Required: no
+- `macos_safari_hide_ip_setting`
+  - Default: `33422564`
+  - Description: Safari Hide IP Address bitmask.
+  - Type: int
+  - Required: no
+- `macos_safari_history_age_days`
+  - Default: `365`
+  - Description: Safari history retention in days.
+  - Type: int
+  - Required: no
 - `macos_safari_private_click_measurement_enabled`
   - Default: `True`
   - Description: Enable Safari Private Click Measurement privacy-preserving ad attribution.
@@ -606,10 +642,20 @@ Add the role to your playbook:
   - Description: Enable display of the status bar in Safari.
   - Type: bool
   - Required: no
+- `macos_safari_summary_enabled`
+  - Default: `False`
+  - Description: Allow Safari Reader summarization.
+  - Type: bool
+  - Required: no
 - `macos_safari_warn_about_fraudulent_websites_enabled`
   - Default: `True`
   - Description: Enable fraudulent website warning protection in Safari.
   - Type: bool
+  - Required: no
+- `macos_safari_webkit_storage_blocking_policy`
+  - Default: `1`
+  - Description: WebKit storage blocking policy; 1 prevents third-party tracking.
+  - Type: int
   - Required: no
 - `macos_screen_sharing_enabled`
   - Default: `False`
@@ -724,6 +770,16 @@ Add the role to your playbook:
 - `macos_terminal_secure_keyboard_entry_enabled`
   - Default: `True`
   - Description: Enable Secure Keyboard Entry in Terminal to prevent keystroke interception.
+  - Type: bool
+  - Required: no
+- `macos_time_machine_auto_backup_enabled`
+  - Default: `True`
+  - Description: Enable automatic backups for configured Time Machine destinations.
+  - Type: bool
+  - Required: no
+- `macos_ui_configuration_profile_installation_allowed`
+  - Default: `False`
+  - Description: Allow users to install configuration profiles interactively.
   - Type: bool
   - Required: no
 - `macos_universal_control_enabled`

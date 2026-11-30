@@ -1,11 +1,23 @@
 ---
-- name: Security | Configure Location Services
+- name: Security | Configure Location Services as locationd
+  vars:
+    ansible_pipelining: false
   community.general.osx_defaults:
-    domain: /var/db/locationd/Library/Preferences/ByHost/com.apple.locationd
+    domain: com.apple.locationd
     key: LocationServicesEnabled
     type: int
-    value: "{{ 1 if macos_location_services_enabled | bool else 0 }}"
+    value: "{{ macos_location_services_enabled | bool | int }}"
+    host: currentHost
+  become: true
+  become_user: _locationd
   notify: restart_locationd
+
+- name: Security | Configure system services location icon
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.locationmenu
+    key: ShowSystemServices
+    type: bool
+    value: "{{ macos_location_system_services_icon_enabled | bool }}"
 
 - name: Security | Configure Analytics & Improvements data sharing
   community.general.osx_defaults:
@@ -24,7 +36,7 @@
 - name: Security | Configure Siri data sharing
   community.general.osx_defaults:
     domain: /Library/Preferences/com.apple.assistant.support
-    key: "Siri Data Sharing Opt In Status"
+    key: "Siri Data Sharing Opt-In Status"
     type: int
     value: "{{ macos_siri_data_sharing_opt_in_status }}"
 
@@ -35,13 +47,6 @@
     type: bool
     value: "{{ macos_apple_personalized_advertising_enabled | bool }}"
 
-- name: Security | Configure Apple Intelligence cloud sync
-  community.general.osx_defaults:
-    domain: /Library/Preferences/com.apple.intelligence
-    key: cloudSyncEnabled
-    type: bool
-    value: "{{ macos_apple_intelligence_cloud_sync_enabled | bool }}"
-
 - name: Security | Configure Apple personalized advertising in applicationaccess
   community.general.osx_defaults:
     domain: /Library/Preferences/com.apple.applicationaccess
@@ -49,44 +54,68 @@
     type: bool
     value: "{{ macos_apple_personalized_advertising_enabled | bool }}"
 
-- name: Security | Configure Gatekeeper assessment
+- name: Security | Read Gatekeeper assessment state
+  ansible.builtin.command: /usr/sbin/spctl --status
+  register: macos_gatekeeper_status
+  changed_when: false
+  check_mode: false
+  failed_when: macos_gatekeeper_status.rc not in [0, 3]
+
+- name: Security | Configure global Gatekeeper assessment
   ansible.builtin.command:
     argv:
       - /usr/sbin/spctl
-      - "{{ '--enable' if macos_gatekeeper_assessment_enabled | bool else '--disable' }}"
-  register: macos_spctl_result
-  changed_when: false
-  failed_when:
-    - macos_spctl_result.rc != 0
-    - "'no longer supported' not in macos_spctl_result.stderr"
+      - "{{ '--global-enable' if macos_gatekeeper_assessment_enabled | bool else '--global-disable' }}"
+  register: macos_gatekeeper_result
+  when: >-
+    ('assessments enabled' if macos_gatekeeper_assessment_enabled | bool else 'assessments disabled')
+    not in macos_gatekeeper_status.stdout
+  changed_when: "'needs to be confirmed' not in macos_gatekeeper_result.stdout"
 
-- name: Security | Report spctl CLI deprecation for Gatekeeper
+- name: Security | Report Gatekeeper confirmation requirement
   ansible.builtin.debug:
     msg: >-
-      Notice: spctl CLI assessment control is deprecated on macOS 15/26 Tahoe.
-      Gatekeeper assessment is enforced via System Policy configuration profile payload.
-  when:
-    - macos_spctl_result is defined
-    - "'no longer supported' in (macos_spctl_result.stderr | default(''))"
+      macOS requires administrator confirmation in System Settings to disable Gatekeeper.
+      The command did not disable assessment. The generated System Policy payload retains the requested policy.
+  when: "'needs to be confirmed' in (macos_gatekeeper_result.stdout | default(''))"
 
-- name: Security | Read system.preferences authorizationdb state
-  ansible.builtin.command: /usr/bin/security authorizationdb read system.preferences
-  register: macos_authdb_prefs_read
+- name: Security | Configure system preference authorization rights
+  ansible.builtin.include_tasks:
+    file: authorization.yml
+    apply:
+      tags: always
+  loop:
+    - system.preferences
+    - system.preferences.energysaver
+    - system.preferences.network
+    - system.preferences.printing
+    - system.preferences.sharing
+    - system.preferences.softwareupdate
+    - system.preferences.startupdisk
+    - system.preferences.timemachine
+  loop_control:
+    loop_var: macos_authorization_right
   when: macos_authorizationdb_system_preferences_manage | bool
-  changed_when: false
-  failed_when: false
 
-- name: Security | Require administrator password for System Preferences
-  ansible.builtin.command:
-    cmd: /usr/bin/security authorizationdb write system.preferences
-    stdin: '<plist version="1.0"><dict><key>class</key><string>user</string><key>group</key><string>admin</string><key>shared</key><false/></dict></plist>'
-  when:
-    - macos_authorizationdb_system_preferences_manage | bool
-    - >-
-      macos_authdb_prefs_read.stdout is not search('<key>class</key>\s*<string>user</string>') or
-      macos_authdb_prefs_read.stdout is not search('<key>group</key>\s*<string>admin</string>') or
-      macos_authdb_prefs_read.stdout is not search('<key>shared</key>\s*<false\s*/>')
+- name: Security | Read screen saver authorization right
+  ansible.builtin.command: /usr/bin/security authorizationdb read system.login.screensaver
+  register: macos_screen_unlock_right
+  changed_when: false
+  check_mode: false
+
+- name: Security | Restrict screen unlock to the session owner
+  ansible.builtin.command: /usr/bin/security authorizationdb write system.login.screensaver authenticate-session-owner
+  when: >-
+    (macos_screen_unlock_right.stdout | macos_from_plist).get('rule', []) != ['authenticate-session-owner']
   changed_when: true
+
+- name: Security | Ensure sudoers drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/sudoers.d
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0750"
 
 - name: Security | Discover user home directories on remote target
   ansible.builtin.find:
@@ -110,10 +139,12 @@
     dest: "/etc/sudoers.d/{{ macos_sudoers_file }}"
     content: |
       Defaults timestamp_timeout={{ macos_sudo_timestamp_timeout }}
-      Defaults tty_tickets
+      Defaults timestamp_type=tty
+      Defaults log_allowed
     owner: root
     group: wheel
     mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
 
 - name: Security | Create PolicyBanner text file if warning content specified
   ansible.builtin.copy:
@@ -129,3 +160,55 @@
     path: /Library/Security/PolicyBanner.txt
     state: absent
   when: macos_policy_banner_content | default('') | length == 0
+
+- name: Security | Configure privacy and application restrictions
+  community.general.osx_defaults:
+    domain: /Library/Preferences/{{ item.domain }}
+    key: "{{ item.key }}"
+    type: bool
+    value: "{{ item.value | bool }}"
+  loop:
+    - domain: com.apple.Accessibility
+      key: AXSAudioDonationSiriImprovementEnabled
+      value: "{{ macos_assistive_voice_improvement_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowDiagnosticSubmission
+      value: "{{ macos_submit_diag_info_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowCloudDesktopAndDocuments
+      value: "{{ macos_cloud_desktop_and_documents_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowExternalIntelligenceIntegrations
+      value: "{{ macos_external_intelligence_integrations_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowExternalIntelligenceIntegrationsSignIn
+      value: "{{ macos_external_intelligence_integrations_signin_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowWritingTools
+      value: "{{ macos_writing_tools_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowMailSummary
+      value: "{{ macos_mail_summary_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowNotesTranscription
+      value: "{{ macos_notes_transcription_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowNotesTranscriptionSummary
+      value: "{{ macos_notes_transcription_summary_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowAssistant
+      value: "{{ macos_assistant_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowSafariSummary
+      value: "{{ macos_safari_summary_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowMailSmartReplies
+      value: "{{ macos_mail_smart_replies_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowGameCenter
+      value: "{{ macos_game_center_enabled | bool }}"
+    - domain: com.apple.applicationaccess
+      key: allowUIConfigurationProfileInstallation
+      value: "{{ macos_ui_configuration_profile_installation_allowed | bool }}"
+  loop_control:
+    label: "{{ item.domain }}/{{ item.key }}"

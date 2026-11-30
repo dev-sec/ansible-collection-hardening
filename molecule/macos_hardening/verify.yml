@@ -1,0 +1,43 @@
+---
+- name: Verify
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../../roles/macos_hardening/defaults/main.yml
+    - ../../roles/macos_hardening/vars/main.yml
+  tasks:
+    - name: Verify property list conversion
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -m
+          - unittest
+          - discover
+          - -s
+          - molecule/macos_hardening
+          - -p
+          - test_plist.py
+        chdir: "{{ playbook_dir }}/../.."
+      changed_when: false
+
+    - name: Verify both supported release families
+      ansible.builtin.include_tasks: verify_tasks/profile.yml
+      loop: ['26.2', '27.2']
+      loop_control:
+        loop_var: macos_render_version
+
+    - name: Verify alternate policy values and XML escaping
+      ansible.builtin.include_tasks: verify_tasks/profile.yml
+      vars:
+        macos_render_version: '27.2'
+        macos_loginwindow_message: '<Authorized & audited>'
+        macos_software_update_download_enabled: false
+        macos_software_update_install_macos_updates_enabled: false
+        macos_software_update_install_system_data_enabled: false
+        macos_software_update_install_critical_updates_enabled: false
+        macos_software_update_defer_enabled: true
+        macos_software_update_defer_days: 14
+        macos_safari_history_age_days: 90
+        macos_screensaver_ask_for_password: false
+        macos_password_require_symbol: 0
