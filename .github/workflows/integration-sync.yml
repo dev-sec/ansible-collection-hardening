@@ -1,0 +1,35 @@
+---
+name: Sync integration
+on:  # yamllint disable-line rule:truthy
+  push:
+    branches: [master, macos-ssh_hardening]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: integration-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'je4yfc/ansible-collection-hardening'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: integration
+          fetch-depth: 0
+
+      - name: Merge contribution branches
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin master macos-ssh_hardening
+          git merge --no-edit --signoff origin/master
+          git merge --no-edit --signoff origin/macos-ssh_hardening
+          git push origin HEAD:integration

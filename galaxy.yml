@@ -39,6 +39,8 @@ repository: 'https://github.com/dev-sec/ansible-collection-hardening/'
 homepage: 'https://dev-sec.io/'
 issues: 'https://github.com/dev-sec/ansible-collection-hardening/issues'
 build_ignore:
+  - .ansible
+  - .cache
   - codecov.yml
   - .github
   - .gitattributes
