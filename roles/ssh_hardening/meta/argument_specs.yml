@@ -7,8 +7,7 @@ argument_specs:
       network_ipv6_enable:
         default: true
         type: bool
-        description: '`false` if IPv6 is not needed. `ssh_listen_to` must also be
-          set to listen to IPv6 addresses (for example `[::]`).'
+        description: '`false` if IPv6 is not needed. Controls the default address families for `ssh_listen_to`.'
       ssh_client_config_file:
         default: /etc/ssh/ssh_config
         description: path of the ssh client configuration file, e.g. `/etc/ssh/ssh_config.d/custom.conf`.
@@ -23,11 +22,11 @@ argument_specs:
         default: '22'
         description: Specifies the port number to connect on the remote host.
       ssh_listen_to:
-        default: [0.0.0.0]
+        default: [0.0.0.0, '::']
         type: list
         description: one or more ip addresses, to which ssh-server should listen to.
-          Default is all IPv4 addresses, but should be configured to specific addresses
-          for security reasons
+          Defaults to all IPv4 and IPv6 addresses when IPv6 is enabled, or all IPv4 addresses otherwise.
+          Should be configured to specific addresses for security reasons.
       ssh_host_key_files:
         type: list
         description: Host keys for sshd. If empty ['/etc/ssh/ssh_host_rsa_key', '/etc/ssh/ssh_host_ecdsa_key',
