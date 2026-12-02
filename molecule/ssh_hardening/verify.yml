@@ -1,4 +1,19 @@
 ---
+- name: Verify default SSH listen addresses
+  hosts: all
+  become: true
+  tasks:
+    - name: Read effective sshd configuration
+      ansible.builtin.command: sshd -T
+      register: sshd_config
+      changed_when: false
+
+    - name: Verify IPv4 and IPv6 listeners are configured
+      ansible.builtin.assert:
+        that:
+          - "'listenaddress 0.0.0.0:22' in sshd_config.stdout_lines"
+          - "'listenaddress [::]:22' in sshd_config.stdout_lines"
+
 - name: Verify
   hosts: localhost
   environment:
