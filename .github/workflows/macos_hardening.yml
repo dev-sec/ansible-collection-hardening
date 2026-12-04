@@ -1,0 +1,67 @@
+---
+name: "devsec.macos_hardening"
+on:  # yamllint disable-line rule:truthy
+  workflow_dispatch:
+  push:
+    branches: [master, main]
+    paths:
+      - 'roles/macos_hardening/**'
+      - 'molecule/macos_hardening/**'
+      - '.github/workflows/macos_hardening.yml'
+      - 'requirements.txt'
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'roles/macos_hardening/**'
+      - 'molecule/macos_hardening/**'
+      - '.github/workflows/macos_hardening.yml'
+      - 'requirements.txt'
+  schedule:
+    - cron: '0 6 * * 3'
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{
+      github.event.pull_request.number || github.sha
+    }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test macOS Hardening Role on macOS Runner
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-26
+          - xcode-27
+    env:
+      PY_COLORS: 1
+      ANSIBLE_FORCE_COLOR: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: ansible_collections/devsec/hardening
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: 3.14
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          ansible-galaxy collection install community.general
+        working-directory: ansible_collections/devsec/hardening
+
+      - name: Validate Role Defaults & Argument Specs
+        working-directory: ansible_collections/devsec/hardening
+        run: |
+          python -c "import yaml; yaml.safe_load(open('roles/macos_hardening/defaults/main.yml'))"
+          python -c "import yaml; yaml.safe_load(open('roles/macos_hardening/meta/argument_specs.yml'))"
+
+      - name: Test with molecule
+        run: molecule test -s macos_hardening
+        working-directory: ansible_collections/devsec/hardening

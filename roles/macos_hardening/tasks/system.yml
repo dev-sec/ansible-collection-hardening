@@ -1,0 +1,121 @@
+---
+- name: System | Read current power management settings
+  ansible.builtin.command: /usr/bin/pmset -g custom
+  register: macos_pmset_custom
+  changed_when: false
+  check_mode: false
+
+- name: System | Configure power profiles
+  ansible.builtin.command:
+    argv: [/usr/bin/pmset, -a, "{{ item.key }}", "{{ item.value | string }}"]
+  loop:
+    - {key: displaysleep, value: "{{ macos_display_sleep_minutes }}"}
+    - {key: sleep, value: "{{ macos_sleep_minutes }}"}
+    - {key: womp, value: "{{ macos_wake_on_network_access_enabled | bool | int }}"}
+    - {key: powernap, value: "{{ macos_power_nap_enabled | bool | int }}"}
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - item.key != 'powernap' or ansible_facts.architecture == 'x86_64'
+    - >-
+      (macos_pmset_custom.stdout | regex_findall('(?m)^\s*' ~ item.key ~ '\s+([0-9]+)') | unique | list)
+      != [item.value | string]
+  changed_when: true
+
+- name: System | Read Intel Tahoe hardware model
+  ansible.builtin.command: /usr/sbin/sysctl -n hw.model
+  register: macos_intel_model
+  changed_when: false
+  check_mode: false
+  when:
+    - ansible_facts.architecture == 'x86_64'
+    - ansible_facts.distribution_version is version('27', '<')
+
+- name: System | Configure Intel Tahoe laptop battery standby
+  ansible.builtin.command:
+    argv: [/usr/bin/pmset, -b, "{{ item.key }}", "{{ item.value | string }}"]
+  loop:
+    - {key: standbydelaylow, value: 900}
+    - {key: standbydelayhigh, value: 900}
+    - {key: highstandbythreshold, value: 90}
+    - {key: hibernatemode, value: 25}
+    - {key: destroyfvkeyonstandby, value: 1}
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - "'MacBook' in (macos_intel_model.stdout | default(''))"
+    - >-
+      macos_pmset_custom.stdout.split('Battery Power:')[-1].split('AC Power:')[0]
+      is not search('(?m)^\s*' ~ item.key ~ '\s+' ~ item.value ~ '(\s|$)')
+  changed_when: true
+
+- name: System | Configure screen saver idle timeout
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.screensaver
+    key: idleTime
+    type: int
+    value: "{{ macos_screensaver_idle_time }}"
+
+- name: System | Configure password requirement after screen saver
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.screensaver
+    key: askForPassword
+    type: int
+    value: "{{ 1 if macos_screensaver_ask_for_password | bool else 0 }}"
+
+- name: System | Configure password delay after screen saver
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.screensaver
+    key: askForPasswordDelay
+    type: int
+    value: "{{ macos_screensaver_ask_for_password_delay }}"
+
+- name: System | Configure Help Apple Improve Search data sharing
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.assistant.support
+    key: "Search Queries Data Sharing Status"
+    type: int
+    value: "{{ macos_search_queries_data_sharing_status }}"
+
+- name: System | Configure on-device dictation processing
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.applicationaccess
+    key: forceOnDeviceOnlyDictation
+    type: bool
+    value: "{{ macos_force_on_device_only_dictation | bool }}"
+
+- name: System | Configure login window display to Name and Password
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.loginwindow
+    key: SHOWFULLNAME
+    type: bool
+    value: "{{ macos_loginwindow_show_fullname_enabled | bool }}"
+
+- name: System | Configure password hints retry limit on login window
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.loginwindow
+    key: RetriesUntilHint
+    type: int
+    value: "{{ macos_loginwindow_retries_until_hint }}"
+
+- name: System | Configure login window message
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.loginwindow
+    key: LoginwindowText
+    type: string
+    value: "{{ macos_loginwindow_message }}"
+    state: "{{ 'present' if (macos_loginwindow_message | length > 0) else 'absent' }}"
+
+- name: System | Configure Universal Control
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.universalcontrol
+    key: Disable
+    type: bool
+    value: "{{ not (macos_universal_control_enabled | bool) }}"
+
+- name: System | Enable automatic Time Machine backups when configured
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.TimeMachine
+    key: AutoBackup
+    type: bool
+    value: "{{ macos_time_machine_auto_backup_enabled | bool }}"

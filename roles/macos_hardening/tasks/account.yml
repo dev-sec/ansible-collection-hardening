@@ -1,0 +1,146 @@
+---
+- name: Account | Configure built-in Guest account
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.loginwindow
+    key: GuestEnabled
+    type: bool
+    value: "{{ macos_guest_account_enabled | bool }}"
+
+- name: Account | Read SMB Guest access state
+  ansible.builtin.command: /usr/sbin/sysadminctl -smbGuestAccess status
+  register: macos_smb_guest
+  changed_when: false
+  check_mode: false
+
+- name: Account | Configure SMB Guest access
+  ansible.builtin.command:
+    argv: [/usr/sbin/sysadminctl, -smbGuestAccess, "{{ 'on' if macos_guest_file_sharing_enabled | bool else 'off' }}"]
+  when: "('SMB guest access ' ~ ('enabled' if macos_guest_file_sharing_enabled | bool else 'disabled')) not in macos_smb_guest.stderr"
+  changed_when: true
+
+- name: Account | Configure local administrator MCX bypass
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.loginwindow
+    key: AdminMayDisableMCX
+    type: bool
+    value: "{{ macos_admin_mcx_bypass_enabled | bool }}"
+
+- name: Account | Disable automatic login
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.loginwindow
+    key: autoLoginUser
+    state: absent
+  when: macos_automatic_login_disabled | bool
+
+- name: Account | Discover local user accounts on target
+  ansible.builtin.command: /usr/bin/dscl . -list /Users
+  register: macos_local_users
+  changed_when: false
+  check_mode: false
+
+- name: Account | Check password hint for user accounts
+  ansible.builtin.command: "/usr/bin/dscl . -read /Users/{{ item }} hint"
+  loop: "{{ macos_local_users.stdout_lines | default([]) }}"
+  when:
+    - item not in ['Shared', 'Guest', 'root', 'daemon', 'nobody']
+    - not item.startswith('_')
+  register: macos_user_hints
+  changed_when: false
+  check_mode: false
+  failed_when: macos_user_hints.rc not in [0, 56]
+
+- name: Account | Remove password hint from user accounts
+  ansible.builtin.command: "/usr/bin/dscl . -delete /Users/{{ item.item }} hint"
+  loop: "{{ macos_user_hints.results | default([]) }}"
+  when:
+    - item.rc is defined and item.rc == 0
+    - item.stdout is defined and 'hint:' in item.stdout
+  changed_when: true
+
+- name: Account | Read global password security policy via pwpolicy
+  ansible.builtin.command: /usr/bin/pwpolicy -getglobalpolicy
+  register: macos_current_pwpolicy
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Account | Enforce password security policy via global pwpolicy
+  ansible.builtin.command: >-
+    /usr/bin/pwpolicy -setglobalpolicy
+    "minChars={{ macos_password_min_length }}
+    requiresAlpha={{ macos_password_require_alpha }}
+    requiresNumeric={{ macos_password_require_numeric }}
+    requiresSymbol={{ macos_password_require_symbol }}
+    requiresMixedCase={{ macos_password_require_mixed_case }}"
+  when: >-
+    macos_current_pwpolicy.stdout is not search('(?<!\\w)minChars=' ~ macos_password_min_length ~ '(\\s|$)') or
+    macos_current_pwpolicy.stdout is not search('(?<!\\w)requiresAlpha=' ~ macos_password_require_alpha ~ '(\\s|$)') or
+    macos_current_pwpolicy.stdout is not search('(?<!\\w)requiresNumeric=' ~ macos_password_require_numeric ~ '(\\s|$)') or
+    macos_current_pwpolicy.stdout is not search('(?<!\\w)requiresSymbol=' ~ macos_password_require_symbol ~ '(\\s|$)') or
+    macos_current_pwpolicy.stdout is not search('(?<!\\w)requiresMixedCase=' ~ macos_password_require_mixed_case ~ '(\\s|$)')
+  changed_when: true
+
+- name: Account | Stage account password security policy
+  ansible.builtin.template:
+    src: pwpolicy.plist.j2
+    dest: /private/var/tmp/macos_hardening_pwpolicy.plist
+    owner: root
+    group: wheel
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  when: not ansible_check_mode
+  changed_when: false
+  check_mode: false
+
+- name: Account | Read account password security policy via account pwpolicy
+  ansible.builtin.command: /usr/bin/pwpolicy -getaccountpolicies
+  register: macos_current_account_pwpolicy
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Account | Read account password policy as JSON
+  ansible.builtin.command:
+    cmd: /usr/bin/plutil -convert json -o - -
+    stdin: >-
+      {{ macos_current_account_pwpolicy.stdout[macos_current_account_pwpolicy.stdout.find('<?xml'):]
+         if '<?xml' in macos_current_account_pwpolicy.stdout else '{}' }}
+  register: macos_current_account_pwpolicy_json
+  changed_when: false
+  check_mode: false
+
+- name: Account | Read desired account password policy as JSON
+  ansible.builtin.command:
+    cmd: /usr/bin/plutil -convert json -o - -
+    stdin: "{{ lookup('ansible.builtin.template', 'pwpolicy.plist.j2') }}"
+  register: macos_desired_account_pwpolicy_json
+  changed_when: false
+  check_mode: false
+
+- name: Account | Enforce account password security policy via pwpolicy
+  vars:
+    # macOS adds localized descriptions to legacy password predicates.
+    macos_current_account_pwpolicy_normalized: >-
+      {%- set ns = namespace(policies={}) -%}
+      {%- for category, policies in (macos_current_account_pwpolicy_json.stdout | from_json).items() -%}
+      {%- set ns.policies = ns.policies | combine({category: policies
+          | map('dict2items')
+          | map('rejectattr', 'key', 'equalto', 'policyContentDescription')
+          | map('items2dict') | list}) -%}
+      {%- endfor -%}
+      {{ ns.policies }}
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/pwpolicy
+      - -setaccountpolicies
+      - /private/var/tmp/macos_hardening_pwpolicy.plist
+  when: >-
+    macos_current_account_pwpolicy_normalized
+    != (macos_desired_account_pwpolicy_json.stdout | from_json)
+  changed_when: true
+
+- name: Account | Remove staged account password security policy
+  ansible.builtin.file:
+    path: /private/var/tmp/macos_hardening_pwpolicy.plist
+    state: absent
+  changed_when: false

@@ -6,7 +6,7 @@ readme: README.md
 authors:
   - dev-sec <hello@dev-sec.io>
 description: >-
-  This collection provides battle tested hardening for Linux,
+  This collection provides battle tested hardening for macOS, Linux,
   SSH, nginx, MySQL
 license:
   - Apache-2.0
@@ -24,9 +24,11 @@ tags:
   - mysql_hardening
   - nginx_hardening
   - os_hardening
+  - macos_hardening
   - ssh_hardening
   - database
   - linux
+  - macos
   - security
 dependencies:
   ansible.posix: '>=1.0.0'
@@ -37,6 +39,8 @@ repository: 'https://github.com/dev-sec/ansible-collection-hardening/'
 homepage: 'https://dev-sec.io/'
 issues: 'https://github.com/dev-sec/ansible-collection-hardening/issues'
 build_ignore:
+  - .ansible
+  - .cache
   - codecov.yml
   - .github
   - .gitattributes
