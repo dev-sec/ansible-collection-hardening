@@ -33,3 +33,4 @@
   ansible.builtin.service:
     name: "{{ sshd_service_name }}"
     enabled: "{{ ssh_server_service_enabled }}"
+  when: ansible_facts.os_family != 'Darwin'

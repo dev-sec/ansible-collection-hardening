@@ -37,6 +37,10 @@ This role uses the default port 22 or the port configured in the inventory to co
 
 If idempotency is important, please consider using role [`ssh-hardening-fallback`](https://github.com/nununo/ansible-ssh-hardening-fallback), which is a wrapper around this role that falls back to port 22 if the configured port is unreachable.
 
+## macOS service management
+
+macOS uses launchd to start a new sshd for each connection, so configuration changes do not require a service restart. The role manages the persistent launchd override and loads the service when enabled. Apple's launchd job listens on port 22; `ssh_server_ports` and `ssh_listen_to` do not change that listener.
+
 ## Disabling systemd-socket activation on Debian and Ubuntu systems
 
 Since Debian 12 and Ubuntu 22.04 the ssh-daemon is not running by default anymore but is instead activated via systemd.
@@ -61,6 +65,8 @@ For more information, see [this issue](https://github.com/dev-sec/ansible-collec
   - 14.0
 - OpenBSD
   - 7.0
+- MacOSX
+  - all
 
 ## Role Variables
 
