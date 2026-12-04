@@ -29,7 +29,8 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git fetch origin master macos-ssh_hardening
+          git fetch origin master macos-ssh_hardening ssh-client-gssapi-support
           git merge --no-edit --signoff origin/master
           git merge --no-edit --signoff origin/macos-ssh_hardening
+          git merge --no-edit --signoff origin/ssh-client-gssapi-support
           git push origin HEAD:integration
