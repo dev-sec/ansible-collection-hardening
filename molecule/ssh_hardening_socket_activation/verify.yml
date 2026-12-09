@@ -1,0 +1,40 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Get the state of ssh.socket
+      ansible.builtin.systemd_service:
+        name: ssh.socket
+      register: ssh_socket
+
+    - name: Check that ssh.socket is not masked
+      ansible.builtin.assert:
+        that: ssh_socket.status.UnitFileState != 'masked'
+
+    - name: Check that ssh.socket is active where socket activation is enabled by default
+      ansible.builtin.assert:
+        that: ssh_socket.status.ActiveState == 'active'
+      when: ssh_socket.status.UnitFileState == 'enabled'
+
+    - name: Check that sshd listens on all configured ports
+      ansible.builtin.wait_for:
+        port: "{{ item }}"
+        timeout: 10
+      loop: [22, 2222]
+
+    # docker images ship a policy-rc.d that blocks service restarts in maintainer scripts
+    - name: Allow maintainer scripts to restart services
+      ansible.builtin.file:
+        path: /usr/sbin/policy-rc.d
+        state: absent
+
+    - name: Reinstall openssh-server like an upgrade would # noqa command-instead-of-module
+      ansible.builtin.command: apt-get install --reinstall -y openssh-server
+      changed_when: true
+
+    - name: Check that sshd still listens on all configured ports after the reinstall
+      ansible.builtin.wait_for:
+        port: "{{ item }}"
+        timeout: 10
+      loop: [22, 2222]
