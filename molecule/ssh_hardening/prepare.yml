@@ -46,6 +46,14 @@
         update_cache: true
       ignore_errors: true
 
+    # like a system upgraded from a release without ssh socket activation: no deb-systemd-helper state for
+    # ssh.socket, so openssh-server's postinst restarts the (masked) socket instead of sshd on upgrades
+    - name: Remove the deb-systemd-helper state of ssh.socket
+      ansible.builtin.file:
+        path: /var/lib/systemd/deb-systemd-helper-enabled/ssh.socket.dsh-also
+        state: absent
+      when: ansible_facts.os_family == 'Debian'
+
     - name: Install required tools on SuSE
       # cannot use zypper module, since it depends on python-xml
       ansible.builtin.command: zypper -n install python-xml

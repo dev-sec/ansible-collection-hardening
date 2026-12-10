@@ -26,3 +26,35 @@
       ansible.builtin.fail:
         msg: Inspec failed to validate
       when: test_results.rc != 0
+
+- name: Verify that sshd keeps running across an openssh-server upgrade
+  hosts: all
+  become: true
+  tasks:
+    - name: Reinstall openssh-server and check sshd
+      when:
+        - ansible_facts.os_family == 'Debian'
+        - ansible_facts.service_mgr == 'systemd'
+      block:
+        # the container image blocks service actions of maintainer scripts
+        - name: Allow maintainer scripts to stop and start services
+          ansible.builtin.file:
+            path: /usr/sbin/policy-rc.d
+            state: absent
+
+        # the apt module cannot reinstall a package
+        - name: Reinstall openssh-server like a package upgrade # noqa command-instead-of-module
+          ansible.builtin.command: apt-get install --reinstall -y openssh-server
+          environment:
+            DEBIAN_FRONTEND: noninteractive
+          changed_when: false
+
+        - name: Get the state of sshd
+          ansible.builtin.systemd_service:
+            name: ssh
+          register: sshd_after_reinstall
+
+        - name: Check that sshd is running again
+          ansible.builtin.assert:
+            that: sshd_after_reinstall.status.ActiveState == 'active'
+            fail_msg: sshd is not running after the openssh-server upgrade

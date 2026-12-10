@@ -41,6 +41,7 @@ If idempotency is important, please consider using role [`ssh-hardening-fallback
 
 Since Debian 12 and Ubuntu 22.04 the ssh-daemon is not running by default anymore but is instead activated via systemd.
 We revert this change to its traditional behaviour.
+The role also records the masked socket in the state of `deb-systemd-helper`, so that the maintainer scripts of `openssh-server` restart the ssh service instead of the masked socket on package upgrades.
 For more information, see [this issue](https://github.com/dev-sec/ansible-collection-hardening/issues/763).
 
 <!-- BEGIN_ANSIBLE_DOCS -->
