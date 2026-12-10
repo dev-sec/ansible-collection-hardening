@@ -1,4 +1,18 @@
 ---
+# runs before "Restart sshd": the listen addresses and ports of ssh.socket are generated from sshd_config by
+# sshd-socket-generator on daemon-reload
+- name: Restart ssh.socket
+  ansible.builtin.systemd_service:
+    name: ssh.socket
+    state: restarted
+    daemon_reload: true
+  listen: Restart sshd
+  when:
+    - ssh_server_enabled | bool
+    - not ssh_server_disable_systemd_socket | bool
+    - sshd_socket.status.UnitFileState | default('') == 'enabled'
+  become: true
+
 - name: Restart sshd
   ansible.builtin.service:
     name: "{{ sshd_service_name }}"
