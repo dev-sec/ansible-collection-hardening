@@ -33,8 +33,8 @@ The Software Update payload is deprecated on Tahoe and removed on Golden Gate. O
 
 If your fleet is enrolled in an MDM (such as [MicroMDM](https://github.com/micromdm/micromdm), [NanoMDM](https://github.com/micromdm/nanomdm), [Fleet](https://github.com/fleetdm/fleet), or a commercial MDM), you can use this role to generate and validate the profile, then distribute it via your MDM:
 
-1. Leave `macos_profile_enabled: true` and `macos_profile_install: false` (default).
-2. Run the role to render the validated profile to `macos_profile_path` (default: `/tmp/macos_hardening.mobileconfig`).
+1. Leave `macos_profile_enabled: true` (default).
+2. Set `macos_profile_local: true` and run the role to generate the validated profile at `macos_profile_path` (default: `/tmp/macos_hardening.mobileconfig`) on the Ansible controller instead of the managed Mac. The software update declaration is generated at `macos_profile_ddm_path` on the same machine. Use distinct output paths when hosts have different policy or macOS versions.
 3. Upload the rendered `.mobileconfig` to your MDM as a Custom Configuration Profile and scope it to your devices. On Golden Gate, also deliver and activate the generated software update declaration.
 4. Run this Ansible role to manage live daemon states, firewall rules, power management, and audit controls.
 
@@ -427,9 +427,9 @@ Add the role to your playbook:
   - Description: Top-level bundle identifier prefix for the configuration profile and payloads.
   - Type: str
   - Required: no
-- `macos_profile_install`
+- `macos_profile_local`
   - Default: `False`
-  - Description: Attempt local profile installation. macOS 26 and 27 reject unattended installs; administrator-approved installation remains available.
+  - Description: Generate configuration profiles and software update declarations on the Ansible controller instead of the managed Mac.
   - Type: bool
   - Required: no
 - `macos_profile_locationmenu_manage`

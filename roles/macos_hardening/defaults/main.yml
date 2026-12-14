@@ -132,7 +132,7 @@ macos_safari_show_status_bar_enabled: true
 macos_terminal_secure_keyboard_entry_enabled: true
 
 # Configuration profile deployment settings
-macos_profile_install: false
+macos_profile_local: false
 macos_profile_path: /tmp/macos_hardening.mobileconfig
 macos_profile_ddm_path: "{{ macos_profile_path }}.softwareupdate.json"
 macos_profile_identifier: com.devsec.macos_hardening

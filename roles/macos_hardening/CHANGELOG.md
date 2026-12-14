@@ -7,6 +7,7 @@
 - Add explicit reporting for profile-only and externally remediated controls.
 - Add switches for software-update installation/restart and connection-disrupting remote access changes.
 - Validate generated configuration profiles and distinguish render from MDM delivery.
-- Keep legacy local profile installation available behind an explicit, disabled-by-default switch.
+- Add controller-side configuration profile and software update declaration generation.
+- Require MDM or administrator-approved installation of configuration profiles.
 - Default unambiguous automated controls to the CIS state while retaining category, control, transport, update, restart, and access-preservation options.
 - Add an explicit manual-control review boundary and conditional Time Machine applicability/freshness policy.

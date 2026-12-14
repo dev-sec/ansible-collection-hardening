@@ -556,11 +556,11 @@ argument_specs:
         default: true
         description: Enable Secure Keyboard Entry in Terminal to prevent keystroke interception.
 
-      macos_profile_install:
+      macos_profile_local:
         type: bool
         required: false
         default: false
-        description: Attempt local profile installation. macOS 26 and 27 reject unattended installs; administrator-approved installation remains available.
+        description: Generate configuration profiles and software update declarations on the Ansible controller instead of the managed Mac.
       macos_profile_path:
         type: str
         required: false
