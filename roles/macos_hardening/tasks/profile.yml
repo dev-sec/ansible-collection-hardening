@@ -39,8 +39,6 @@
 - name: Generate macOS hardening profile on the controller
   delegate_to: localhost
   become: false
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   when:
     - macos_profile_enabled | bool
     - macos_profile_local | bool
@@ -105,8 +103,6 @@
     validate: "{{ ansible_playbook_python | quote }} -m json.tool %s"
   delegate_to: localhost
   become: false
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   when:
     - macos_profile_softwareupdate_manage | bool
     - ansible_facts.distribution_version is version('27', '>=')
