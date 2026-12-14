@@ -1,0 +1,157 @@
+---
+- name: Network | Read Application Firewall state
+  ansible.builtin.command: /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
+  register: macos_alf_state
+  changed_when: false
+  check_mode: false
+
+- name: Network | Configure Application Firewall state
+  ansible.builtin.command:
+    argv:
+      - /usr/libexec/ApplicationFirewall/socketfilterfw
+      - --setglobalstate
+      - "{{ 'on' if macos_firewall_enabled | bool else 'off' }}"
+  when: >-
+    ((macos_firewall_enabled | bool) and macos_alf_state.stdout is not search('State = [12]')) or
+    (not (macos_firewall_enabled | bool) and 'State = 0' not in macos_alf_state.stdout)
+  changed_when: true
+
+- name: Network | Read Firewall Stealth Mode state
+  ansible.builtin.command: /usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode
+  register: macos_alf_stealth
+  changed_when: false
+  check_mode: false
+
+- name: Network | Configure Firewall Stealth Mode
+  ansible.builtin.command:
+    argv:
+      - /usr/libexec/ApplicationFirewall/socketfilterfw
+      - --setstealthmode
+      - "{{ 'on' if macos_firewall_stealth_enabled | bool else 'off' }}"
+  when: >-
+    ((macos_firewall_stealth_enabled | bool) and macos_alf_stealth.stdout is not search('(?i)stealth mode (?:enabled|is on)')) or
+    (not (macos_firewall_stealth_enabled | bool) and macos_alf_stealth.stdout is not search('(?i)stealth mode (?:disabled|is off)'))
+  changed_when: true
+
+- name: Network | Configure AirDrop
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.applicationaccess
+    key: allowAirDrop
+    type: bool
+    value: "{{ macos_airdrop_enabled | bool }}"
+
+- name: Network | Configure AirPlay Receiver
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.applicationaccess
+    key: allowAirPlayIncomingRequests
+    type: bool
+    value: "{{ macos_airplay_receiver_enabled | bool }}"
+
+- name: Network | Read network time synchronization state
+  ansible.builtin.command: /usr/sbin/systemsetup -getusingnetworktime
+  register: macos_nettime_status
+  when: macos_network_time_manage | bool
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Network | Configure network time synchronization
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/systemsetup
+      - -setusingnetworktime
+      - "{{ 'on' if macos_network_time_enabled | bool else 'off' }}"
+  when:
+    - macos_network_time_manage | bool
+    - >-
+      ((macos_network_time_enabled | bool) and 'Network Time: On' not in (macos_nettime_status.stdout | default(''))) or
+      (not (macos_network_time_enabled | bool) and 'Network Time: Off' not in (macos_nettime_status.stdout | default('')))
+  changed_when: true
+
+- name: Network | Read network time server
+  ansible.builtin.command: /usr/sbin/systemsetup -getnetworktimeserver
+  register: macos_timeserver_status
+  when:
+    - macos_network_time_manage | bool
+    - macos_network_time_enabled | bool
+    - macos_network_time_server is defined and macos_network_time_server | length > 0
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Network | Configure network time server
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/systemsetup
+      - -setnetworktimeserver
+      - "{{ macos_network_time_server }}"
+  when:
+    - macos_network_time_manage | bool
+    - macos_network_time_enabled | bool
+    - macos_network_time_server is defined and macos_network_time_server | length > 0
+    - macos_network_time_server not in (macos_timeserver_status.stdout | default(''))
+  changed_when: true
+
+- name: Network | Configure mDNSResponder multicast advertisements
+  community.general.osx_defaults:
+    domain: /Library/Preferences/com.apple.mDNSResponder
+    key: NoMulticastAdvertisements
+    type: bool
+    value: "{{ not (macos_bonjour_multicast_advertisements_enabled | bool) }}"
+
+- name: Network | Check if Apache HTTP server launchd plist exists
+  ansible.builtin.stat:
+    path: /System/Library/LaunchDaemons/org.apache.httpd.plist
+  register: macos_httpd_plist
+
+- name: Network | Configure Apache HTTP server launchd service state
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags: always
+  vars:
+    macos_service_name: org.apache.httpd
+    macos_service_plist: /System/Library/LaunchDaemons/org.apache.httpd.plist
+    macos_service_enabled: "{{ macos_apache_enabled | bool }}"
+  when:
+    - macos_httpd_plist.stat is defined
+    - macos_httpd_plist.stat.exists
+
+- name: Network | Ensure NFS exports exists when enabling the server
+  ansible.builtin.copy:
+    dest: /etc/exports
+    content: ""
+    force: false
+    owner: root
+    group: wheel
+    mode: "0644"
+  when: macos_nfs_enabled | bool
+
+- name: Network | Configure NFS service
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags: always
+  vars:
+    macos_service_name: com.apple.nfsd
+    macos_service_plist: /System/Library/LaunchDaemons/com.apple.nfsd.plist
+    macos_service_enabled: "{{ macos_nfs_enabled | bool }}"
+
+- name: Network | Remove NFS exports when NFS is disabled
+  ansible.builtin.file:
+    path: /etc/exports
+    state: absent
+  when: not macos_nfs_enabled | bool
+
+- name: Network | Ensure network time daemon is enabled and running
+  ansible.builtin.include_tasks:
+    file: service.yml
+    apply:
+      tags: always
+  vars:
+    macos_service_name: com.apple.timed
+    macos_service_plist: /System/Library/LaunchDaemons/com.apple.timed.plist
+    macos_service_enabled: "{{ true | bool }}"
+  when:
+    - macos_network_time_manage | bool
+    - macos_network_time_enabled | bool

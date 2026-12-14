@@ -1,0 +1,163 @@
+---
+- name: Render macOS hardening profile
+  ansible.builtin.template:
+    src: macos_hardening.mobileconfig.j2
+    dest: "{{ macos_profile_path }}"
+    mode: "0600"
+    validate: /usr/bin/plutil -lint %s
+  when:
+    - macos_profile_enabled | bool
+    - not macos_profile_local | bool
+
+- name: Validate rendered macOS hardening profile
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/plutil
+      - -lint
+      - "{{ macos_profile_path }}"
+  changed_when: false
+  when:
+    - macos_profile_enabled | bool
+    - not macos_profile_local | bool
+
+- name: Read rendered profile payload content
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/plutil
+      - -extract
+      - PayloadContent
+      - xml1
+      - -o
+      - "-"
+      - "{{ macos_profile_path }}"
+  register: macos_rendered_profile_payload_content
+  changed_when: false
+  when:
+    - macos_profile_enabled | bool
+    - not macos_profile_local | bool
+
+- name: Generate macOS hardening profile on the controller
+  delegate_to: localhost
+  become: false
+  when:
+    - macos_profile_enabled | bool
+    - macos_profile_local | bool
+  block:
+    - name: Render macOS hardening profile on the controller
+      ansible.builtin.template:
+        src: macos_hardening.mobileconfig.j2
+        dest: "{{ macos_profile_path }}"
+        mode: "0600"
+        validate: >-
+          {{ ansible_playbook_python | quote }} -c
+          'import plistlib, sys; plistlib.load(open(sys.argv[1], "rb"))' %s
+
+    - name: Read rendered profile payload count on the controller
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - 'import plistlib, sys; print(len(plistlib.load(open(sys.argv[1], "rb"))["PayloadContent"]))'
+          - "{{ macos_profile_path }}"
+      register: macos_profile_local_payload_count
+      changed_when: false
+
+- name: Record whether the rendered profile has selected payloads
+  ansible.builtin.set_fact:
+    macos_profile_has_payloads: >-
+      {{
+        macos_profile_enabled | bool and
+        not ansible_check_mode and
+        ((macos_profile_local_payload_count.stdout | default('0') | int > 0)
+        if macos_profile_local | bool else
+        not (macos_rendered_profile_payload_content.stdout | default('') is
+        search('<array\s*/>|<array>\s*</array>')))
+      }}
+
+- name: Validate Golden Gate software update security policy
+  ansible.builtin.assert:
+    that: macos_software_update_install_critical_updates_enabled | bool == macos_software_update_install_system_data_enabled | bool
+    fail_msg: >-
+      DDM combines security responses and system files in InstallSecurityUpdate. Set their role variables to the same
+      value when generating the Golden Gate software update declaration.
+  when:
+    - macos_profile_softwareupdate_manage | bool
+    - ansible_facts.distribution_version is version('27', '>=')
+
+- name: Render Golden Gate software update declaration
+  ansible.builtin.template:
+    src: softwareupdate.json.j2
+    dest: "{{ macos_profile_ddm_path }}"
+    mode: "0600"
+    validate: /usr/bin/python3 -m json.tool %s
+  when:
+    - macos_profile_softwareupdate_manage | bool
+    - ansible_facts.distribution_version is version('27', '>=')
+    - not macos_profile_local | bool
+
+- name: Render Golden Gate software update declaration on the controller
+  ansible.builtin.template:
+    src: softwareupdate.json.j2
+    dest: "{{ macos_profile_ddm_path }}"
+    mode: "0600"
+    validate: "{{ ansible_playbook_python | quote }} -m json.tool %s"
+  delegate_to: localhost
+  become: false
+  when:
+    - macos_profile_softwareupdate_manage | bool
+    - ansible_facts.distribution_version is version('27', '>=')
+    - macos_profile_local | bool
+
+- name: Read installed configuration profiles
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/profiles
+      - list
+      - -type
+      - configuration
+  register: macos_installed_configuration_profiles
+  changed_when: false
+  check_mode: false
+  become: true
+  when: macos_profile_enabled | bool
+
+- name: Record macOS hardening profile delivery state
+  ansible.builtin.set_fact:
+    macos_profile_deployed: >-
+      {{
+        macos_profile_enabled | bool and
+        macos_profile_identifier in
+        ((macos_installed_configuration_profiles.stdout | default('')) +
+         (macos_installed_configuration_profiles.stderr | default('')))
+      }}
+
+- name: Report undelivered macOS hardening profile
+  ansible.builtin.debug:
+    msg: >-
+      The configuration profile has selected payloads but is not installed.
+      Install {{ macos_profile_path }}{{ ' from the Ansible controller' if macos_profile_local | bool else '' }}
+      through MDM or with administrator approval in System Settings > General > Device Management.
+  when:
+    - macos_profile_has_payloads | bool
+    - not macos_profile_deployed | bool
+    - not (macos_fail_on_unremediated | default(false) | bool)
+
+- name: Require delivery of the selected profile payloads
+  ansible.builtin.assert:
+    that:
+      - macos_profile_deployed | bool
+    fail_msg: >-
+      The rendered profile `{{ macos_profile_path }}` contains selected payloads but is not installed.
+      Golden Gate software update policy also requires external delivery and activation of `{{ macos_profile_ddm_path }}`.
+      {% if macos_profile_local | bool %}
+      Upload the profile from the Ansible controller to your MDM or transfer it to the Mac for administrator-approved installation.
+      {% else %}
+      You can deliver it through an MDM or copy it to an administrator's home directory with the following commands:
+      `sudo cp {{ macos_profile_path }} "$HOME/{{ macos_profile_path | basename }}"`
+      `sudo chown "$(id -un):staff" "$HOME/{{ macos_profile_path | basename }}"`
+      Then open `~/{{ macos_profile_path | basename }}` and install it under:
+      System Settings > General > Device Management.
+      {% endif %}
+  when:
+    - macos_profile_has_payloads | bool
+    - macos_fail_on_unremediated | default(false) | bool

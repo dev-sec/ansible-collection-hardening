@@ -1,0 +1,65 @@
+---
+- name: Render property lists for the selected release
+  vars:
+    ansible_facts:
+      distribution_version: "{{ macos_render_version }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -c
+      - "import json, plistlib, sys; json.dump(plistlib.loads(sys.stdin.buffer.read()), sys.stdout)"
+    stdin: "{{ lookup('template', playbook_dir ~ '/../../roles/macos_hardening/templates/' ~ item) }}"
+  loop: [macos_hardening.mobileconfig.j2, pwpolicy.plist.j2]
+  register: macos_rendered_plists
+  changed_when: false
+
+- name: Read rendered profiles
+  vars:
+    ansible_facts:
+      distribution_version: "{{ macos_render_version }}"
+  ansible.builtin.set_fact:
+    macos_rendered_profile: "{{ macos_rendered_plists.results[0].stdout | from_json }}"
+    macos_rendered_ddm: "{{ lookup('template', playbook_dir ~ '/../../roles/macos_hardening/templates/softwareupdate.json.j2') | from_json }}"
+    macos_rendered_password: "{{ macos_rendered_plists.results[1].stdout | from_json }}"
+
+- name: Verify payload availability, case and property list types
+  vars:
+    macos_payloads: "{{ macos_rendered_profile.PayloadContent }}"
+    macos_restrictions: "{{ macos_payloads | selectattr('PayloadType', 'equalto', 'com.apple.applicationaccess') | first }}"
+    macos_screensaver: "{{ macos_payloads | selectattr('PayloadType', 'equalto', 'com.apple.screensaver') | first }}"
+    macos_managed: "{{ macos_payloads | selectattr('PayloadType', 'equalto', 'com.apple.ManagedClient.preferences') | list }}"
+  ansible.builtin.assert:
+    that:
+      - macos_rendered_profile.PayloadScope == 'System'
+      - >-
+        (macos_rendered_password.policyCategoryPasswordChange is defined)
+        == (macos_password_max_age_days | int > 0)
+      - macos_payloads | map(attribute='PayloadUUID') | unique | length == macos_payloads | length
+      - macos_payloads | map(attribute='PayloadIdentifier') | unique | length == macos_payloads | length
+      - (macos_payloads | selectattr('PayloadType', 'equalto', 'com.apple.SoftwareUpdate') | list | length == 1) == (macos_render_version is version('27', '<'))
+      - macos_restrictions.allowExternalIntelligenceIntegrationsSignIn == macos_external_intelligence_integrations_signin_enabled
+      - "'allowExternalIntelligenceIntegrationsSignin' not in macos_restrictions"
+      - (macos_screensaver.askForPassword | type_debug) == 'bool'
+      - macos_screensaver.askForPassword == macos_screensaver_ask_for_password
+      - macos_rendered_ddm.Type == 'com.apple.configuration.softwareupdate.settings'
+      - macos_rendered_ddm.ServerToken | length == 64
+      - macos_rendered_ddm.Payload.AutomaticActions.Download == ('AlwaysOn' if macos_software_update_download_enabled else 'AlwaysOff')
+      - (macos_rendered_ddm.Payload.Deferrals is defined) == macos_software_update_defer_enabled
+      - >-
+        (macos_rendered_password.policyCategoryPasswordContent
+         | selectattr('policyIdentifier', 'equalto', 'com.apple.policy.legacy.requiresSymbol') | list | length == 1)
+        == (macos_password_require_symbol | bool)
+
+- name: Verify managed Safari policy and banner escaping
+  vars:
+    macos_safari_payload: >-
+      {{ macos_rendered_profile.PayloadContent
+         | selectattr('PayloadIdentifier', 'equalto', macos_profile_identifier ~ '.safari') | first }}
+    macos_login_payload: "{{ macos_rendered_profile.PayloadContent | selectattr('PayloadType', 'equalto', 'com.apple.loginwindow') | first }}"
+  ansible.builtin.assert:
+    that:
+      - macos_safari_payload.PayloadContent['com.apple.Safari'].Forced[0].mcx_preference_settings.HistoryAgeInDaysLimit == macos_safari_history_age_days
+      - >-
+        macos_safari_payload.PayloadContent['com.apple.Safari'].Forced[0].mcx_preference_settings['WebKitPreferences.storageBlockingPolicy']
+        == macos_safari_webkit_storage_blocking_policy
+      - macos_login_payload.LoginwindowText | default('') == macos_loginwindow_message

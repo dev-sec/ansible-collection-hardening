@@ -1,0 +1,42 @@
+---
+- name: Service | Read persistent launchd overrides
+  ansible.builtin.command: /bin/launchctl print-disabled system
+  register: macos_launchd_overrides
+  changed_when: false
+  check_mode: false
+
+- name: Service | Configure persistent service state
+  ansible.builtin.command:
+    argv:
+      - /bin/launchctl
+      - "{{ 'enable' if macos_service_enabled | bool else 'disable' }}"
+      - "system/{{ macos_service_name }}"
+  when: >-
+    macos_launchd_overrides.stdout is not search(
+      '"' ~ (macos_service_name | regex_escape) ~ '"\s*=>\s*'
+      ~ ('(false|enabled)' if macos_service_enabled | bool else '(true|disabled)'))
+  changed_when: true
+
+- name: Service | Read loaded service state
+  ansible.builtin.command:
+    argv: [/bin/launchctl, print, "system/{{ macos_service_name }}"]
+  register: macos_launchd_service
+  changed_when: false
+  check_mode: false
+  failed_when: macos_launchd_service.rc not in [0, 113]
+
+- name: Service | Load an enabled service
+  ansible.builtin.command:
+    argv: [/bin/launchctl, bootstrap, system, "{{ macos_service_plist }}"]
+  when:
+    - macos_service_enabled | bool
+    - macos_launchd_service.rc != 0
+  changed_when: true
+
+- name: Service | Unload a disabled service
+  ansible.builtin.command:
+    argv: [/bin/launchctl, bootout, "system/{{ macos_service_name }}"]
+  when:
+    - not macos_service_enabled | bool
+    - macos_launchd_service.rc == 0
+  changed_when: true

@@ -1,0 +1,88 @@
+---
+- name: Gather facts, if not present
+  ansible.builtin.setup:
+  when: not ansible_facts
+  tags:
+    - always
+
+- name: Require a supported macOS release
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'Darwin'
+      - ansible_facts.distribution_version is version('26', '>=')
+    fail_msg: This role requires macOS 26 Tahoe or newer.
+  tags: always
+
+- name: Discover local interactive accounts
+  ansible.builtin.command: /usr/bin/dscl . -list /Users UniqueID
+  register: macos_user_records
+  changed_when: false
+  check_mode: false
+  tags: always
+
+- name: Initialize local interactive account list
+  ansible.builtin.set_fact:
+    macos_interactive_users: []
+  tags: always
+
+- name: Select local interactive accounts
+  ansible.builtin.set_fact:
+    macos_interactive_users: "{{ macos_interactive_users + [item.split()[0]] }}"
+  loop: "{{ macos_user_records.stdout_lines }}"
+  when:
+    - item.split()[1] | int >= 500
+    - item.split()[1] | int < 65534
+    - item.split()[0] not in ['Guest', 'Shared']
+  tags: always
+
+- name: Import tasks for software updates
+  ansible.builtin.import_tasks: update.yml
+  tags: macos_update
+  when: macos_update_enabled | bool
+
+- name: Import tasks for sharing services
+  ansible.builtin.import_tasks: sharing.yml
+  tags: macos_sharing
+  when: macos_sharing_enabled | bool
+
+- name: Import tasks for network settings
+  ansible.builtin.import_tasks: network.yml
+  tags: macos_network
+  when: macos_network_enabled | bool
+
+- name: Import tasks for system settings
+  ansible.builtin.import_tasks: system.yml
+  tags: macos_system
+  when: macos_system_enabled | bool
+
+- name: Import tasks for security settings
+  ansible.builtin.import_tasks: security.yml
+  tags: macos_security
+  when: macos_security_enabled | bool
+
+- name: Import tasks for account policies
+  ansible.builtin.import_tasks: account.yml
+  tags: macos_account
+  when: macos_account_enabled | bool
+
+- name: Import tasks for auditing
+  ansible.builtin.import_tasks: audit.yml
+  tags: macos_audit
+  when: macos_audit_enabled | bool
+
+- name: Import tasks for Safari settings
+  ansible.builtin.import_tasks: safari.yml
+  tags: macos_safari
+  when: macos_safari_enabled | bool
+
+- name: Import tasks for configuration profiles
+  ansible.builtin.import_tasks: profile.yml
+  tags: macos_profile
+  when: macos_profile_enabled | bool
+
+- name: Configure preferences for each local interactive account
+  ansible.builtin.include_tasks: user.yml
+  loop: "{{ macos_interactive_users }}"
+  loop_control:
+    loop_var: macos_username
+  tags: [macos_sharing, macos_system, macos_security, macos_safari]
