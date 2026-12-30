@@ -20,7 +20,7 @@ jobs:
 
       - name: 'Get Previous tag'
         id: previoustag
-        uses: "WyriHaximus/github-action-get-previous-tag@83f26fea93bc7efcbca2eb5591f5eaaf66b8f206" # master
+        uses: "WyriHaximus/github-action-get-previous-tag@07f61395d55b03e973a3efc7478607204fafd243" # master
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 
