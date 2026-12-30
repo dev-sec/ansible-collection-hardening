@@ -1,6 +1,6 @@
 # Changelog
 
-## [11.0.1](https://github.com/dev-sec/ansible-collection-hardening/tree/11.0.1) (2026-12-03)
+## [11.0.1](https://github.com/dev-sec/ansible-collection-hardening/tree/11.0.1) (2026-12-30)
 
 [Full Changelog](https://github.com/dev-sec/ansible-collection-hardening/compare/11.0.0...11.0.1)
 
@@ -11,6 +11,7 @@
 
 **Merged pull requests:**
 
+- Update creyD/prettier\_action action to v4.7.0 [\#1019](https://github.com/dev-sec/ansible-collection-hardening/pull/1019) ([renovate[bot]](https://github.com/apps/renovate))
 - Migrate Renovate config [\#1001](https://github.com/dev-sec/ansible-collection-hardening/pull/1001) ([renovate[bot]](https://github.com/apps/renovate))
 - Update dependency molecule to v26.12.0 [\#997](https://github.com/dev-sec/ansible-collection-hardening/pull/997) ([renovate[bot]](https://github.com/apps/renovate))
 - Update ansible/ansible-lint digest to b74fb6f [\#996](https://github.com/dev-sec/ansible-collection-hardening/pull/996) ([renovate[bot]](https://github.com/apps/renovate))
