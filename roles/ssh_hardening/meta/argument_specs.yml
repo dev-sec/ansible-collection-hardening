@@ -104,7 +104,9 @@ argument_specs:
       ssh_pam_support:
         default: true
         type: bool
-        description: Set to `true` if SSH has PAM support.
+        description: Set to `true` if SSH has PAM support. Defaults to `false` on
+          Alpine, whose openssh-server package is built without PAM. Set it to
+          `true` there if you install openssh-server-pam.
       ssh_use_pam:
         default: true
         type: bool

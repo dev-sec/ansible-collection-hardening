@@ -13,8 +13,9 @@ ssh_host_keys_mode: "0600"
 # true if SSH support Kerberos
 ssh_kerberos_support: true
 
-# true if SSH has PAM support
-ssh_pam_support: true
+# Alpine's openssh-server is built without PAM (there is no /etc/pam.d/sshd).
+# Set to true if you install openssh-server-pam instead.
+ssh_pam_support: false
 
 sshd_moduli_file: /etc/ssh/moduli
 

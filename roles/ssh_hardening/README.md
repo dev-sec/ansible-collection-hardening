@@ -301,7 +301,7 @@ For more information, see [this issue](https://github.com/dev-sec/ansible-collec
   - Required: no
 - `ssh_pam_support`
   - Default: `True`
-  - Description: Set to `true` if SSH has PAM support.
+  - Description: Set to `true` if SSH has PAM support. Defaults to `false` on Alpine, whose openssh-server package is built without PAM. Set it to `true` there if you install openssh-server-pam.
   - Type: bool
   - Required: no
 - `ssh_permit_root_login`
