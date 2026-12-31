@@ -14,8 +14,21 @@
   when:
     - ssh_server_hardening | bool
     - ssh_server_enabled | bool
+    - ssh_server_disable_systemd_socket | bool
     - (ansible_facts.distribution == 'Ubuntu' and ansible_facts.distribution_major_version is version('22.04', '>=')) or
       (ansible_facts.os_family == 'Debian' and ansible_facts.distribution_major_version is version('12', '>='))
+
+# with socket activation the handler has to restart ssh.socket, see handlers
+- name: Check whether sshd uses systemd socket activation
+  ansible.builtin.systemd_service:
+    name: ssh.socket
+  register: sshd_socket
+  when:
+    - ssh_server_hardening | bool
+    - ssh_server_enabled | bool
+    - not ssh_server_disable_systemd_socket | bool
+    - ansible_facts.os_family == 'Debian'
+    - ansible_facts.service_mgr == 'systemd'
 
 - name: Ensure privilege separation directory exists
   ansible.builtin.file:

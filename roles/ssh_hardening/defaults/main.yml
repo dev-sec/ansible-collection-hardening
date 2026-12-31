@@ -13,6 +13,10 @@ ssh_server_enabled: true # sshd
 # true if sshd should be enabled at boot
 ssh_server_service_enabled: true # sshd
 
+# true masks ssh.socket on Debian >= 12 and Ubuntu >= 22.04 so sshd runs as a service,
+# false keeps the distribution's systemd socket activation
+ssh_server_disable_systemd_socket: true # sshd
+
 # true if DNS resolutions are needed, look up the remote host name,
 # defaults to false from 6.8, see: http://www.openssh.com/txt/release-6.8
 ssh_use_dns: false # sshd

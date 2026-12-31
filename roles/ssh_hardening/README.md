@@ -42,6 +42,8 @@ If idempotency is important, please consider using role [`ssh-hardening-fallback
 Since Debian 12 and Ubuntu 22.04 the ssh-daemon is not running by default anymore but is instead activated via systemd.
 We revert this change to its traditional behaviour.
 For more information, see [this issue](https://github.com/dev-sec/ansible-collection-hardening/issues/763).
+Set `ssh_server_disable_systemd_socket: false` to keep the socket activation.
+The role then leaves `ssh.socket` alone and on configuration changes reloads systemd and restarts `ssh.socket`, so that new ports and listen addresses from `sshd_config` take effect.
 
 <!-- BEGIN_ANSIBLE_DOCS -->
 
@@ -358,6 +360,11 @@ For more information, see [this issue](https://github.com/dev-sec/ansible-collec
   - Default: `/etc/ssh/sshd_config`
   - Description: path of the ssh server configuration file, e.g. `/etc/ssh/sshd_config.d/custom.conf`.
   - Type: str
+  - Required: no
+- `ssh_server_disable_systemd_socket`
+  - Default: `True`
+  - Description: Set to `false` to keep the systemd socket activation of sshd (`ssh.socket`) on Debian 12+ and Ubuntu 22.04+.
+  - Type: bool
   - Required: no
 - `ssh_server_enabled`
   - Default: `True`

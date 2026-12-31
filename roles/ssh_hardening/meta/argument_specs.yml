@@ -262,6 +262,10 @@ argument_specs:
         default: true
         type: bool
         description: Set to `false` to disable starting sshd at boot.
+      ssh_server_disable_systemd_socket:
+        default: true
+        type: bool
+        description: Set to `false` to keep the systemd socket activation of sshd (`ssh.socket`) on Debian 12+ and Ubuntu 22.04+.
       ssh_server_hardening:
         default: true
         type: bool
