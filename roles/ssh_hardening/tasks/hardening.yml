@@ -90,6 +90,17 @@
     - ssh_pam_support | bool
     - not (ssh_print_pam_motd | bool)
 
+- name: Detect SSH client GSSAPI support
+  ansible.builtin.command: >-
+    ssh -o GSSAPIAuthentication=no
+    -o GSSAPIDelegateCredentials=no -V
+  register: ssh_client_gssapi_probe
+  changed_when: false
+  check_mode: false
+  when:
+    - ssh_client_hardening | bool
+    - ansible_facts.os_family != 'OpenBSD'
+
 - name: Create ssh_config and set permissions to root/644
   ansible.builtin.template:
     src: openssh.conf.j2
