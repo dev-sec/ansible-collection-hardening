@@ -1,0 +1,165 @@
+---
+- name: User | Configure local account preferences
+  vars:
+    ansible_pipelining: false
+  become: true
+  become_user: '{{ macos_username }}'
+  block:
+    - name: User | Configure Media Sharing
+      community.general.osx_defaults:
+        domain: com.apple.amp.mediasharingd
+        key: home-sharing-enabled
+        type: int
+        value: '{{ macos_media_sharing_enabled | bool | int }}'
+      when: macos_sharing_enabled | bool
+      tags:
+        - macos_sharing
+    - name: User | Configure screen saver idle timeout
+      community.general.osx_defaults:
+        domain: com.apple.screensaver
+        key: idleTime
+        type: int
+        value: '{{ macos_screensaver_idle_time }}'
+      when: macos_system_enabled | bool
+      tags:
+        - macos_system
+    - name: User | Configure Universal Control
+      community.general.osx_defaults:
+        domain: com.apple.universalcontrol
+        key: Disable
+        type: bool
+        value: '{{ not (macos_universal_control_enabled | bool) }}'
+      when: macos_system_enabled | bool
+      tags:
+        - macos_system
+    - name: User | Configure Secure Keyboard Entry in Terminal
+      community.general.osx_defaults:
+        domain: com.apple.Terminal
+        key: SecureKeyboardEntry
+        type: bool
+        value: '{{ macos_terminal_secure_keyboard_entry_enabled | bool }}'
+      when: macos_safari_enabled | bool
+      tags:
+        - macos_safari
+    - name: User | Configure Bluetooth file sharing for the current host
+      community.general.osx_defaults:
+        domain: com.apple.Bluetooth
+        key: PrefKeyServicesEnabled
+        type: bool
+        value: '{{ macos_bluetooth_sharing_enabled | bool }}'
+        host: currentHost
+      when: macos_sharing_enabled | bool
+      tags:
+        - macos_sharing
+    - name: User | Configure Siri voice trigger
+      community.general.osx_defaults:
+        domain: com.apple.Siri
+        key: VoiceTriggerUserEnabled
+        type: bool
+        value: '{{ macos_assistant_enabled | bool }}'
+      when: macos_security_enabled | bool
+      tags:
+        - macos_security
+    - name: User | Show all filename extensions
+      community.general.osx_defaults:
+        domain: .GlobalPreferences
+        key: AppleShowAllExtensions
+        type: bool
+        value: '{{ macos_finder_show_all_extensions_enabled | bool }}'
+      when: macos_safari_enabled | bool
+      tags:
+        - macos_safari
+    - name: User | Read hot corner configuration
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/defaults
+          - read
+          - com.apple.dock
+          - '{{ item }}'
+      loop:
+        - wvous-bl-corner
+        - wvous-tl-corner
+        - wvous-tr-corner
+        - wvous-br-corner
+      register: macos_hot_corners
+      failed_when: macos_hot_corners.rc not in [0, 1]
+      changed_when: false
+      check_mode: false
+      when: macos_system_enabled | bool
+      tags:
+        - macos_system
+    - name: User | Remove screen saver disabling hot corners
+      community.general.osx_defaults:
+        domain: com.apple.dock
+        key: '{{ item.item }}'
+        type: int
+        value: 0
+      loop: '{{ macos_hot_corners.results | default([]) }}'
+      loop_control:
+        label: '{{ item.item }}'
+      when:
+        - item.stdout | default('') | trim == '6'
+        - macos_system_enabled | bool
+      tags:
+        - macos_system
+    - name: User | Read home directory
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/dscl
+          - .
+          - -read
+          - /Users/{{ macos_username }}
+          - NFSHomeDirectory
+      register: macos_user_home
+      changed_when: false
+      check_mode: false
+      tags:
+        - always
+    - name: User | Configure Safari Hide IP Address
+      community.general.osx_defaults:
+        domain: '{{ macos_user_home.stdout.split('': '', 1)[1] | trim }}/Library/Containers/com.apple.Safari/Data/Library/Preferences/com.apple.Safari'
+        key: WBSPrivacyProxyAvailabilityTraffic
+        type: int
+        value: '{{ macos_safari_hide_ip_setting }}'
+      when: macos_safari_enabled | bool
+      tags:
+        - macos_safari
+    - name: User | Configure sandboxed Safari preferences
+      community.general.osx_defaults:
+        domain: '{{ macos_user_home.stdout.split('': '', 1)[1] | trim }}/Library/Containers/com.apple.Safari/Data/Library/Preferences/com.apple.Safari'
+        key: '{{ item.key }}'
+        type: '{{ item.type }}'
+        value: '{{ item.value }}'
+      loop:
+        - key: AutoOpenSafeDownloads
+          type: bool
+          value: '{{ macos_safari_auto_open_safe_downloads_enabled }}'
+        - key: WarnAboutFraudulentWebsites
+          type: bool
+          value: '{{ macos_safari_warn_about_fraudulent_websites_enabled }}'
+        - key: BlockStoragePolicy
+          type: int
+          value: '{{ macos_safari_block_storage_policy }}'
+        - key: WebKitPreferences.storageBlockingPolicy
+          type: int
+          value: '{{ macos_safari_webkit_storage_blocking_policy }}'
+        - key: WebKitStorageBlockingPolicy
+          type: int
+          value: '{{ macos_safari_webkit_storage_blocking_policy }}'
+        - key: WebKitPreferences.privateClickMeasurementEnabled
+          type: bool
+          value: '{{ macos_safari_private_click_measurement_enabled }}'
+        - key: ShowFullURLInSmartSearchField
+          type: bool
+          value: '{{ macos_safari_show_full_url_enabled }}'
+        - key: ShowOverlayStatusBar
+          type: bool
+          value: '{{ macos_safari_show_status_bar_enabled }}'
+        - key: HistoryAgeInDaysLimit
+          type: int
+          value: '{{ macos_safari_history_age_days }}'
+      loop_control:
+        label: '{{ item.key }}'
+      when: macos_safari_enabled | bool
+      tags:
+        - macos_safari

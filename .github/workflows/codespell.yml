@@ -11,4 +11,4 @@ jobs:
   codespell:
     uses: "dev-sec/.github/.github/workflows/codespell.yml@2ec29a37193b639e256d789fdc60e0512045a57e" # main
     with:
-      ignore_words_list: "chage,BOOTUP"
+      ignore_words_list: "chage,BOOTUP,Nd"
