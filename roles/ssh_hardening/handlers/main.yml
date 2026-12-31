@@ -1,7 +1,11 @@
 ---
+# Darwin starts a new sshd for each connection and reads the current configuration.
 - name: Restart sshd
   ansible.builtin.service:
     name: "{{ sshd_service_name }}"
     state: restarted
-  when: ssh_server_enabled | bool
+  when:
+    - ssh_server_enabled | bool
+    - ansible_facts.os_family != 'Darwin'
   become: true
+  listen: Restart sshd

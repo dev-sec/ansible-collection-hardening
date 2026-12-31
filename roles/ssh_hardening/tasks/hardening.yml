@@ -146,3 +146,51 @@
   ansible.builtin.service:
     name: "{{ sshd_service_name }}"
     enabled: "{{ ssh_server_service_enabled }}"
+  when: ansible_facts.os_family != 'Darwin'
+
+- name: Read persistent sshd state on Darwin
+  ansible.builtin.command: /bin/launchctl print-disabled system
+  register: sshd_launchd_overrides
+  changed_when: false
+  check_mode: false
+  when:
+    - ansible_facts.os_family == 'Darwin'
+    - ssh_server_hardening | bool
+
+- name: Enable or disable sshd service on Darwin
+  ansible.builtin.command:
+    argv:
+      - /bin/launchctl
+      - "{{ 'enable' if ssh_server_service_enabled | bool else 'disable' }}"
+      - "system/{{ sshd_service_name }}"
+  when:
+    - ansible_facts.os_family == 'Darwin'
+    - ssh_server_hardening | bool
+    - >-
+      sshd_launchd_overrides.stdout is not search(
+        '"' ~ (sshd_service_name | regex_escape) ~ '"\s*=>\s*'
+        ~ ('(false|enabled)' if ssh_server_service_enabled | bool else '(true|disabled)'))
+  changed_when: true
+
+- name: Read loaded sshd state on Darwin
+  ansible.builtin.command:
+    argv: [/bin/launchctl, print, "system/{{ sshd_service_name }}"]
+  register: sshd_launchd_service
+  changed_when: false
+  check_mode: false
+  failed_when: sshd_launchd_service.rc not in [0, 113]
+  when:
+    - ansible_facts.os_family == 'Darwin'
+    - ssh_server_hardening | bool
+    - ssh_server_enabled | bool
+    - ssh_server_service_enabled | bool
+
+- name: Load sshd service on Darwin
+  ansible.builtin.command: /bin/launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist
+  when:
+    - ansible_facts.os_family == 'Darwin'
+    - ssh_server_hardening | bool
+    - ssh_server_enabled | bool
+    - ssh_server_service_enabled | bool
+    - sshd_launchd_service.rc != 0
+  changed_when: true
