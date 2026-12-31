@@ -15,6 +15,29 @@
     - /etc/systemd/system/ssh.service.requires/ssh.socket
     - /etc/systemd/system/sockets.target.wants/ssh.socket
 
+# openssh-server's postinst restarts ssh.socket instead of the ssh service as long as
+# `deb-systemd-helper was-enabled ssh.socket` is true. Without a state file for the socket (e.g. on systems upgraded
+# from a release without socket activation) that is the default, so sshd stays down after the next openssh-server
+# upgrade. Recording the socket's links, which don't exist while it is masked, makes postinst restart the ssh service.
+- name: Check which unit the openssh-server maintainer scripts will restart
+  ansible.builtin.command: deb-systemd-helper --quiet was-enabled ssh.socket
+  environment:
+    # deb-systemd-helper refuses to run outside of maintainer scripts
+    DPKG_MAINTSCRIPT_PACKAGE: openssh-server
+    DPKG_MAINTSCRIPT_NAME: postinst
+  register: sshd_socket_was_enabled
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Make the openssh-server maintainer scripts restart the ssh service instead of the masked socket
+  ansible.builtin.command: deb-systemd-helper update-state ssh.socket
+  environment:
+    DPKG_MAINTSCRIPT_PACKAGE: openssh-server
+    DPKG_MAINTSCRIPT_NAME: postinst
+  when: sshd_socket_was_enabled.rc == 0
+  changed_when: true
+
 - name: Ensure ssh service is started after disabling socket activation
   ansible.builtin.systemd:
     # Removing unit dependencies does not invalidate systemd's cached unit graph.
