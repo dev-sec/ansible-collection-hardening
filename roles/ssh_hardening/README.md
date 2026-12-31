@@ -66,7 +66,7 @@ For more information, see [this issue](https://github.com/dev-sec/ansible-collec
 
 - `network_ipv6_enable`
   - Default: `True`
-  - Description: `false` if IPv6 is not needed. `ssh_listen_to` must also be set to listen to IPv6 addresses (for example `[::]`).
+  - Description: `false` if IPv6 is not needed. Controls the default address families for `ssh_listen_to`.
   - Type: bool
   - Required: no
 - `sftp_chroot`
@@ -270,8 +270,8 @@ For more information, see [this issue](https://github.com/dev-sec/ansible-collec
   - Type: list of ''
   - Required: no
 - `ssh_listen_to`
-  - Default: `['0.0.0.0']`
-  - Description: one or more ip addresses, to which ssh-server should listen to. Default is all IPv4 addresses, but should be configured to specific addresses for security reasons
+  - Default: `['0.0.0.0', '::']`
+  - Description: one or more ip addresses, to which ssh-server should listen to. Defaults to all IPv4 and IPv6 addresses when IPv6 is enabled, or all IPv4 addresses otherwise. Should be configured to specific addresses for security reasons.
   - Type: list of ''
   - Required: no
 - `ssh_login_grace_time`
