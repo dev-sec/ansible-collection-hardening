@@ -9,6 +9,6 @@ on:  # yamllint disable-line rule:truthy
 
 jobs:
   codespell:
-    uses: "dev-sec/.github/.github/workflows/codespell.yml@2ec29a37193b639e256d789fdc60e0512045a57e" # main
+    uses: "dev-sec/.github/.github/workflows/codespell.yml@7f1b690e99f600753218bc94c08e40df50e38961" # main
     with:
       ignore_words_list: "chage,BOOTUP"
